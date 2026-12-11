@@ -63,7 +63,7 @@ export async function spentToday(): Promise<number> {
   return Number(data?.usd ?? 0);
 }
 
-async function addSpend(usd: number): Promise<void> {
+export async function addSpend(usd: number): Promise<void> {
   if (usd <= 0) return;
   const day = budgetDay();
   const db = getDb();
@@ -93,7 +93,7 @@ async function markSeen(key: string, summary: string): Promise<void> {
 }
 
 /** Recent sold medians from the comp cache, so quick estimates use real data. */
-async function priceBook(): Promise<string> {
+export async function priceBook(): Promise<string> {
   const db = getDb();
   if (!db) return "";
   const { data } = await db.from("comp_cache").select("key, comps").order("created_at", { ascending: false }).limit(40);

@@ -5,6 +5,8 @@ import { AUTH_COOKIE, authToken } from "@/lib/auth";
 // your API credits. If APP_PASSWORD is unset (local dev), the app is open.
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
+  // eBay calls this to verify the app; it holds no data.
+  if (path === "/api/ebay/account-deletion") return NextResponse.next();
   // Muse connector: its own bearer token, separate from the app password.
   if (path.startsWith("/api/agent/")) {
     if (path === "/api/agent/openapi.json") return NextResponse.next(); // the API description is public

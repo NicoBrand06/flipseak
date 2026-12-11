@@ -149,7 +149,7 @@ const CompsSchema = z.object({
 const COMPS_SYSTEM = `You find recent SOLD prices for used items so a reseller can estimate resale value. Items can be anything: clothing, sneakers, collectibles, cards, electronics, sporting goods, home goods.
 
 Rules:
-- Only use SOLD / completed sales. Start with eBay sold or completed listings. Good extra sources, by category: sneakers and streetwear: StockX or GOAT last-sale prices; clothing: Poshmark, Grailed or Depop sold items; trading cards: 130point or PSA auction prices realized; golf: SidelineSwap sold. NEVER use active asking prices, unsold "buy it now" listings, or new retail prices.
+- Only use SOLD / completed sales. Start with eBay sold or completed listings. Good extra sources, by category: sneakers and streetwear: StockX or GOAT last-sale prices; clothing: Poshmark, Grailed or Depop sold items; vintage, fur, designer and luxury goods: Poshmark sold, Etsy sold, TheRealReal, Vestiaire Collective, 1stDibs or auction results (LiveAuctioneers, Invaluable); trading cards: 130point or PSA auction prices realized; golf: SidelineSwap sold. NEVER use active asking prices, unsold "buy it now" listings, or new retail prices.
 - Prefer sales from the last 90 days. If you find fewer than 3 of those, widen to the last 12 months rather than returning nothing. Rare or premium items sell less often, so older sales are expected.
 - Match the item as exactly as you can. The details that matter depend on the item: size for clothes and shoes, set/number/grade for cards, edition and completeness for collectibles, storage/model for electronics, loft/flex for golf clubs. Mark match:
   - "exact": same item and key specs, sold in the last 90 days, similar condition.

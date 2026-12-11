@@ -60,6 +60,12 @@ Mistakes are expensive: overpaying wipes out profit, and hesitating loses the de
 - From my item photos and the stored item details: an eBay-style title (≤ 80 characters), a description, and a suggested list price (based on the comps).
 - Also: item specifics, a condition line, and a tip on which photo to add when a detail can't be confirmed. Opened from a flip marked Bought or Listed. Copy-only; nothing is posted.
 
+### 4.6 Shop page (added 2026-12-11, now the home screen)
+- One place to find deals: search live listings, ranked by how far under resale each is, filtered by the same rules (% under resale, minimum profit). One tap runs a full sold-comp check.
+- **Sources:** eBay through its official Browse API (the only one of the big resale sites with a public search API). Depop, Poshmark, Mercari, Grailed, Etsy and Facebook Marketplace appear as one-tap searches the user opens; Muse can cover Marketplace automatically (4.5).
+- **Not done, on purpose:** scraping other sites (against the project rule and their terms; breaks often), or AI web search as the listing feed (about a minute and 5 to 10 cents per search, often stale).
+- **Honest limitation:** eBay-to-eBay flips have thinner margins than Marketplace finds. The best eBay deals are usually poorly titled listings, auctions ending with few bids, and local-pickup items.
+
 ### 4.5 Automatic deal finding (added 2026-12-11)
 - Muse, Meta's agent, finds Marketplace listings and posts them to FlipSeak's API. FlipSeak itself still never scrapes or logs in.
 - Cheap-first funnel: a quick scan of every listing (no web search), then a full check only for strong candidates, then BUY/NEGOTIATE saved to the Flip Log as Watching.

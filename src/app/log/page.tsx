@@ -90,7 +90,7 @@ export default function LogPage() {
       {shown.length === 0 ? (
         <p className="rounded-2xl bg-white p-6 text-center text-sm text-stone-500 shadow-sm">
           {flips.length === 0 ? (
-            <>Nothing here yet. <Link href="/" className="text-emerald-700 underline">Check a deal</Link> and tap Save.</>
+            <>Nothing here yet. <Link href="/check" className="text-emerald-700 underline">Check a deal</Link> and tap Save.</>
           ) : (
             "No flips with this status."
           )}

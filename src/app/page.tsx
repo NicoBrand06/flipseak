@@ -1,5 +1,5 @@
-import { DealChecker } from "@/components/DealChecker";
+import { Shop } from "@/components/Shop";
 
 export default function Home() {
-  return <DealChecker />;
+  return <Shop />;
 }

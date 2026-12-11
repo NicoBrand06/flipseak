@@ -182,3 +182,24 @@ What was built, and the decisions behind it, in order. Written for the FlipSeak 
 - **Never contact sellers.** It's in the API description and in the Muse setup message, since Muse has been reported closing a sale and sharing an address without asking.
 
 **Verified:** end to end against a local Supabase-compatible database with a mock Claude server: token required, a strong listing got a BUY and was saved to the log, weak ones were skipped, a broken photo link fell back to text, resending returned `duplicate` with no new spend, the cap returned `over_budget` without marking the listing checked, and the second scan received the price book. Not yet run with real Claude or real Muse.
+
+## 2026-12-11 — Shop page (major shift: from checker to finder)
+
+**Why:** after a real test (fur coats for his girlfriend), Nico said FlipSeak was "pretty useless": you still had to browse other apps, screenshot, and come back. See [FEEDBACK.md](FEEDBACK.md).
+
+**Built**
+- **Shop is now the home screen** (`/`); the Deal Checker moved to `/check`.
+- **Live eBay search** with eBay's official Browse API (`src/lib/ebay.ts`): application token (no eBay login), filters for max price, condition, Buy It Now or auction, US marketplace, and a 5-minute result cache. Shows the photo, price + shipping, and bids and time left for auctions.
+- **Deal scores:** one cheap Claude call per 25 results (no web search; uses your cached sold prices as a price book) estimates used resale. Each result shows % under or over resale and rough profit after fees and medium-box shipping. Results re-sort best first. Ones meeting **both** your rules get a green DEAL badge, and there's a **Deals only** toggle. About $0.002 to $0.005 per page, counted in the daily cap.
+- **Check with sold comps** on any result opens the Check page and runs the full check with the listing's title, photo (sent by link) and total price. If the photo link fails, it retries with text only.
+- **Other sites:** pick Depop, Poshmark, Mercari, Grailed, Etsy, FB Marketplace or eBay sold. After a search, "Also on" buttons open the same search there. The choice is saved on the device.
+- **eBay account-deletion endpoint** (`/api/ebay/account-deletion`), which eBay requires before enabling production keys. It answers eBay's challenge (SHA-256 of code + token + URL) and acknowledges notices. FlipSeak stores no eBay user data.
+- **Comp search sources widened** for vintage, fur, designer and luxury: Poshmark sold, Etsy sold, TheRealReal, Vestiaire, 1stDibs, LiveAuctioneers and Invaluable.
+- 6 new unit tests (34 total).
+
+**Decisions**
+- **eBay API plus links out**, not scraping and not AI web search (see FEEDBACK.md). This keeps the no-scraping rule.
+- **Score with the quick estimate, confirm with sold comps.** Quick estimates are labelled as rough. Buying decisions still go through the full check, so estimate accuracy keeps measuring the real method.
+- **Medium-box shipping in the rough profit,** since the box size isn't known until the item is identified.
+
+**Verified:** end to end in a phone-sized browser with mock eBay and Claude servers: eBay token and search headers and filters, scores and DEAL badges, re-sorting, Deals only, Also-on links, Check with sold comps (photo link passed through), and the eBay challenge hash matching eBay's formula. Not yet run against real eBay (needs Nico's keys).

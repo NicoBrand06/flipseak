@@ -57,7 +57,19 @@ Without Supabase, the Deal Checker still works: comps are cached in memory and s
 2. Under Environment Variables, add `ANTHROPIC_API_KEY`, `APP_PASSWORD`, and (if used) `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
 3. Deploy. Open the URL on your phone, sign in, then use Share → Add to Home Screen.
 
-### 6. Automatic deal finding with Muse (optional)
+### 6. eBay search for the Shop page
+The Shop page (the home screen) searches live eBay listings through eBay's official API. It's free, but you need developer keys:
+1. Sign in at [developer.ebay.com](https://developer.ebay.com) with your eBay account and accept the terms.
+2. **Application Keysets** → create a keyset (any name) → use the **Production** column.
+3. eBay asks for a **Marketplace account deletion** endpoint before it turns the keys on:
+   - Endpoint: `https://YOUR-APP.vercel.app/api/ebay/account-deletion`
+   - Verification token: make one with `openssl rand -hex 20` (40 characters).
+   - In Vercel, add `EBAY_VERIFICATION_TOKEN` = that same token and redeploy **before** you click Save on eBay. eBay calls the endpoint to check it.
+4. Copy **App ID (Client ID)** → Vercel `EBAY_CLIENT_ID`, and **Cert ID (Client Secret)** → `EBAY_CLIENT_SECRET`. Redeploy.
+
+Depop, Poshmark, Mercari, Grailed, Etsy and Facebook Marketplace don't offer a public search API, so the Shop page shows one-tap buttons that open the same search on those sites (pick which ones under "Filters & sites").
+
+### 7. Automatic deal finding with Muse (optional)
 Meta's Muse agent finds listings on Marketplace and sends them to FlipSeak, which decides which are worth money. Needs the Vercel deploy (Muse can't reach your laptop) and Supabase.
 1. Make a long random token. In Terminal: `openssl rand -hex 24`. Copy the output.
 2. In Vercel → your project → Settings → Environment Variables, add `FLIPSEAK_API_TOKEN` = that token. Redeploy.
@@ -70,6 +82,20 @@ Meta's Muse agent finds listings on Marketplace and sends them to FlipSeak, whic
 **How the funnel saves money:** every listing first gets a quick scan (one cheap Claude call per batch, no web search, under $0.001 per listing) that estimates resale from Claude's knowledge plus prices you've already looked up. Only listings that look at least 50% under resale (60% if the estimate is shaky) get a full check with sold comps. The full check uses the same rules as the Deal Checker. BUY/NEGOTIATE results go into your Flip Log as **Watching** with the listing link in the notes. The same listing is never paid for twice, and nothing runs past the daily cap.
 
 ---
+
+## How to test the Shop page
+
+| Test | What to do | What you should see |
+|---|---|---|
+| Search | Shop → type "fur coat" → Search | eBay listings with photo, price + shipping, auction bids/time left |
+| Deal scores | Wait a few seconds | Each result gets "X% under/over" with rough resale and profit; results re-sort best first; ones meeting both your rules get a green **DEAL** badge and outline |
+| Deals only | Tick **Deals only** | Only DEAL results remain |
+| Filters | Filters & sites → max price, condition, Buy It Now/auctions | Results match |
+| Other sites | Tick Depop/Poshmark/etc. in Filters & sites | "Also on" buttons open the same search on those sites |
+| Full check | Tap **Check with sold comps** on a result | The Check page opens and runs a full check using the listing's title, photo and price (incl. shipping) |
+| Before eBay keys | Search without `EBAY_CLIENT_ID` set | A message saying eBay search isn't set up yet |
+
+Scoring a page of 50 results costs about $0.002 to $0.005 and counts toward the daily cap in Settings.
 
 ## How to test step 1 (Deal Checker)
 
@@ -156,6 +182,7 @@ Verdict math runs in the browser (src/lib/calc.ts), so edits are instant and fre
 | `src/app/log/`, `src/app/api/flips/` | Flip Log pages and API |
 | `src/lib/listing.ts`, `src/components/ListingWriter.tsx`, `src/app/api/listing/` | Listing Generator: price suggestion and title limit (unit tested), UI, API |
 | `src/lib/scan.ts`, `src/lib/agent.ts`, `src/app/api/agent/` | Automatic deal finding: funnel rules (unit tested), budget, dedupe, Muse API |
+| `src/lib/ebay.ts`, `src/lib/shop.ts`, `src/components/Shop.tsx`, `src/app/api/shop/`, `src/app/api/ebay/` | Shop page: eBay Browse API, deal score (unit tested), other-site links, eBay account-deletion endpoint |
 | `supabase/schema.sql` | Database tables |
 
 **Costs:** the default model is Claude Haiku 5.5 ($0.10 / $0.50 per million input/output tokens). Web search costs $10 per 1,000 searches, capped at 5 per item. A new single-item check costs about $0.03 to $0.06, and cached repeats cost nothing. Set `CLAUDE_MODEL=claude-sonnet-5-5` if comps look weak, at roughly 10× the token cost.

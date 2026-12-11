@@ -32,6 +32,8 @@ export function DealChecker() {
   const [images, setImages] = useState<ResizedImage[]>([]);
   const [text, setText] = useState("");
   const [asking, setAsking] = useState("");
+  // Photo link from a Shop result (sent to Claude by URL, not uploaded).
+  const [remoteImage, setRemoteImage] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   // Results
@@ -62,10 +64,30 @@ export function DealChecker() {
     }
   }
 
+  // Arriving from the Shop page: fill in the listing and start the check.
+  useEffect(() => {
+    const raw = sessionStorage.getItem("flipseak.prefill");
+    if (!raw) return;
+    sessionStorage.removeItem("flipseak.prefill");
+    Promise.resolve().then(() => {
+      try {
+        const p = JSON.parse(raw) as { text: string; price: number | null; image_url: string | null };
+        setText(p.text);
+        if (p.price) setAsking(String(p.price));
+        setRemoteImage(p.image_url);
+        checkRef.current([], p.text, p.image_url, p.price);
+      } catch {
+        /* ignore bad prefill */
+      }
+    });
+  }, []);
+
   // Paste a screenshot from the clipboard anywhere on the page (⌘V / long-press Paste).
   const addFilesRef = useRef(addFiles);
+  const checkRef = useRef(check);
   useEffect(() => {
     addFilesRef.current = addFiles;
+    checkRef.current = check;
   });
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
@@ -88,17 +110,22 @@ export function DealChecker() {
     }
   }
 
-  async function check(imgs: ResizedImage[] = images) {
+  async function check(
+    imgs: ResizedImage[] = images,
+    txt: string = text,
+    imgUrl: string | null = remoteImage,
+    knownPrice: number | null = parseFloat(asking) > 0 ? parseFloat(asking) : null,
+  ) {
     setError(null);
-    if (imgs.length === 0 && !text.trim()) return setError("Add a screenshot or paste the listing text.");
+    if (imgs.length === 0 && !imgUrl && !txt.trim()) return setError("Add a screenshot or paste the listing text.");
     setPhase("identifying");
     try {
       const data = await postJson<Identified>("/api/identify", {
-        images: imgs.map(({ media_type, data }) => ({ media_type, data })),
-        text,
+        images: [...imgs.map(({ media_type, data }) => ({ media_type, data })), ...(imgUrl ? [{ url: imgUrl }] : [])],
+        text: txt,
       });
       // Typed price wins; otherwise use the one read from the listing.
-      if (!(parseFloat(asking) > 0) && data.asking_price && data.asking_price > 0) setAsking(String(data.asking_price));
+      if (!knownPrice && data.asking_price && data.asking_price > 0) setAsking(String(data.asking_price));
       if (data.needs_clarification || data.items.length === 0) {
         setUnclear(data);
         setPhase("input");
@@ -128,6 +155,7 @@ export function DealChecker() {
     setImages([]);
     setText("");
     setAsking("");
+    setRemoteImage(null);
     setIdentified(null);
     setUnclear(null);
     setItems([]);
@@ -171,6 +199,19 @@ export function DealChecker() {
                 </button>
               </div>
             ))}
+            {remoteImage && (
+              <div className="relative aspect-[3/4] overflow-hidden rounded-lg bg-stone-100">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={remoteImage} alt="Listing photo" className="h-full w-full object-cover" />
+                <button
+                  onClick={() => setRemoteImage(null)}
+                  className="absolute right-1 top-1 rounded-full bg-black/60 px-1.5 text-xs text-white"
+                  aria-label="Remove photo"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
             {images.length < 4 && (
               <button
                 onClick={() => fileInput.current?.click()}
