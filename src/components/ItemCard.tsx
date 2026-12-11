@@ -117,6 +117,9 @@ export function ItemCard(props: {
           <span className="font-medium">Sold comps</span>
           {comps.cached && <span className="text-xs text-stone-400">cached</span>}
         </div>
+        <p className="mb-1 text-xs text-stone-500">
+          Real sales of this item. Ticked ones set the resale estimate (the middle price). Untick any that aren&apos;t a fair match, like new-in-wrapper vs used.
+        </p>
         {comps.status === "loading" && <p className="animate-pulse text-sm text-stone-500">Searching sold listings…</p>}
         {comps.status === "error" && (
           <p className="text-sm text-red-600">

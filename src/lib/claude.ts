@@ -135,8 +135,8 @@ Rules:
 - Prefer sales from the last 90 days. If you find fewer than 3 of those, widen to the last 12 months rather than returning nothing. Rare or premium models (L.A.B. Golf, Scotty Cameron limited runs, etc.) sell less often, so older sales are expected.
 - Match the item as exactly as you can: same model, club type, and loft/set makeup. Mark match:
   - "exact": same model and specs, sold in the last 90 days, used condition.
-  - "close": same model but a different loft/flex/shaft/length, OR sold new/unused, OR sold 90 days to 6 months ago.
-  - "loose": similar variant or model year, OR sold more than 6 months ago.
+  - "close": same model but a different loft/flex/shaft/length, OR sold 90 days to 6 months ago.
+  - "loose": similar variant or model year, OR sold new/unused when the item being priced is used, OR sold more than 6 months ago.
 - Prefer returning an older or new-condition sale marked "close"/"loose" over returning nothing. The user decides what to include.
 - price is the item price in USD WITHOUT shipping.
 - url must be a real link you saw in the search results for that sale or for the page listing those sales. Use null if you don't have one. Never invent URLs.
@@ -166,6 +166,12 @@ function urlsSeen(blocks: Anthropic.ContentBlock[]): Set<string> {
     if (b.type === "text" && b.citations) for (const c of b.citations) if ("url" in c && c.url) seen.add(c.url);
   }
   return seen;
+}
+
+function olderThanAYear(date: string | null): boolean {
+  if (!date) return false;
+  const t = Date.parse(date);
+  return Number.isFinite(t) && Date.now() - t > 365 * 24 * 60 * 60 * 1000;
 }
 
 const normUrl = (u: string) => u.replace(/^https?:\/\/(www\.)?/, "").replace(/[?#].*$/, "").replace(/\/$/, "");
@@ -236,8 +242,9 @@ export async function findSoldComps(item: Item): Promise<{ comps: Comp[]; notes:
         url: c.url,
         match: c.match,
         verified_link: verified,
-        // Loose matches start excluded so they don't skew the median; user can tick them.
-        included: c.match !== "loose",
+        // Loose matches and sales over a year old start excluded so they don't skew
+        // the median; the user can tick them.
+        included: c.match !== "loose" && !olderThanAYear(c.sold_date),
       };
     });
 

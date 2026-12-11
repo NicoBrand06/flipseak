@@ -56,6 +56,9 @@ export interface DealResult {
   returnMultiple: number; // net proceeds / buy price
   /** Highest price you can pay and still meet BOTH rules. */
   maxBuyPrice: number;
+  /** Whether the asking price meets each of your rules. */
+  meetsProfit: boolean;
+  meetsMultiple: boolean;
   /** Suggested offer for NEGOTIATE (max buy price rounded down to $5). */
   targetOffer: number | null;
   lowConfidence: string[];
@@ -105,6 +108,8 @@ export function evaluateDeal(
     roiPct,
     returnMultiple,
     maxBuyPrice: max,
+    meetsProfit: netProfit >= s.minProfit,
+    meetsMultiple: returnMultiple >= s.minMultiple,
     lowConfidence,
   };
 
@@ -121,7 +126,7 @@ export function evaluateDeal(
     return {
       ...base,
       verdict: "BUY",
-      reason: `At $${buy} you clear $${netProfit.toFixed(0)} profit and ${returnMultiple.toFixed(1)}× your money.`,
+      reason: `At $${buy} you'd make $${netProfit.toFixed(0)} and get ${returnMultiple.toFixed(1)}× your money back. That beats your rules ($${s.minProfit} and ${s.minMultiple}×).`,
       targetOffer: null,
     };
   }
@@ -132,7 +137,7 @@ export function evaluateDeal(
     return {
       ...base,
       verdict: "NEGOTIATE",
-      reason: `Asking is too high. You can pay up to $${max} and still meet your rules.`,
+      reason: `At $${buy} you'd only make $${netProfit.toFixed(0)}. Offer less: anything up to $${max} still meets your rules ($${s.minProfit} and ${s.minMultiple}×).`,
       targetOffer: Math.min(target, max),
     };
   }
@@ -142,8 +147,8 @@ export function evaluateDeal(
     verdict: "PASS",
     reason:
       max <= 0
-        ? "Even at $0 this doesn't meet your rules after fees and shipping."
-        : `You'd need to pay $${max} or less, which is under ${s.minOfferPct}% of asking.`,
+        ? "Even for free, this wouldn't meet your rules after fees and shipping."
+        : `At $${buy} you'd ${netProfit >= 0 ? "only make $" + netProfit.toFixed(0) : "lose $" + Math.abs(netProfit).toFixed(0)}. To meet your rules ($${s.minProfit} and ${s.minMultiple}×) you'd have to pay $${max} or less, too far below asking to be worth an offer.`,
     targetOffer: null,
   };
 }

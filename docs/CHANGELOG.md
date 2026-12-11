@@ -44,3 +44,14 @@ What was built, and the decisions behind it, in order. Written for the FlipSeak 
 - The comp search now widens to 12 months when it finds fewer than 3 sales in 90 days. Older sales and sales of new items are kept but labelled "close" or "loose", and loose ones start unticked. *Decision: show more evidence with labels and let the user decide, instead of hiding it.*
 - Search notes are capped at 2 sentences and collapsed under "Search notes" instead of filling the card.
 - A clearer error appears when `ANTHROPIC_API_KEY` is missing (setup friction from the first run).
+
+## 2026-12-11 — Make the result screen self-explanatory
+
+**What happened:** On his first real result, Nico couldn't tell what "sold comps" were, why they had tick boxes, or why a PASS still showed a green +$24. *Lesson: the math was right, but the screen assumed reseller jargon and hid the reasoning.*
+
+**Changed**
+- Added a one-line explainer above the comps: they're real sales, ticked ones set the estimate, and you untick unfair matches.
+- Profit, ROI and money-back numbers are now green or red based on **your rules**, not just above or below zero. The label says they assume you pay the asking price.
+- Verdict sentences now spell out the math in plain words, e.g. "At $260 you'd lose $36. To meet your rules ($40 and 2×) you'd have to pay $112 or less…"
+- "Return" was renamed "Money back".
+- Comps more than 12 months old now start unticked. New-in-wrapper sales, when the item for sale is used, are now rated "loose" (unticked).

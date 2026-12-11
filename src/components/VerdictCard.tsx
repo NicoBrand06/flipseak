@@ -23,13 +23,13 @@ export function VerdictCard({ result, message, onMessageChange }: { result: Deal
       </div>
 
       {ready && (
-        <p className="px-4 pt-2 text-xs text-stone-500">At the asking price of {usd(result.askingPrice)}:</p>
+        <p className="px-4 pt-2 text-xs text-stone-500">If you pay the asking price of {usd(result.askingPrice)} (green meets your rules, red misses):</p>
       )}
       {ready && (
         <dl className="grid grid-cols-3 gap-px bg-stone-100 text-center">
-          <Stat label="Net profit" value={usd(result.netProfit)} good={result.netProfit > 0} />
-          <Stat label="ROI" value={`${Math.round(result.roiPct)}%`} good={result.roiPct > 0} />
-          <Stat label="Return" value={`${result.returnMultiple.toFixed(1)}×`} good={result.returnMultiple >= 1} />
+          <Stat label="Net profit" value={usd(result.netProfit)} good={result.meetsProfit} />
+          <Stat label="ROI" value={`${Math.round(result.roiPct)}%`} good={result.meetsMultiple} />
+          <Stat label="Money back" value={`${result.returnMultiple.toFixed(1)}×`} good={result.meetsMultiple} />
         </dl>
       )}
 
