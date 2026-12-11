@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DEFAULT_SETTINGS, useSettings } from "@/lib/settings";
 import { SIZES, SIZE_LABELS, type Settings } from "@/lib/types";
 
@@ -30,6 +30,13 @@ export default function SettingsPage() {
   const [draft, setDraft] = useState<Settings | null>(null);
   const [saved, setSaved] = useState(false);
   const s = draft ?? stored;
+  const [spent, setSpent] = useState<number | null>(null);
+  useEffect(() => {
+    fetch("/api/spend")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setSpent(d.spent_today))
+      .catch(() => {});
+  }, []);
 
   const update = (patch: Partial<Settings>) => {
     setDraft({ ...s, ...patch });
@@ -56,6 +63,25 @@ export default function SettingsPage() {
           hint="If you'd have to offer less than this, the verdict is PASS instead of NEGOTIATE."
           value={s.minOfferPct}
           onChange={(n) => update({ minOfferPct: n })}
+        />
+      </section>
+
+      <section className="space-y-4 rounded-2xl bg-white p-4 shadow-sm">
+        <h2 className="font-semibold">Automatic deal finding (Muse)</h2>
+        <p className="text-xs text-stone-500">
+          Listings sent in by Muse get a cheap quick scan. Only ones that look far enough under resale get a full check with sold comps.
+        </p>
+        {spent !== null && (
+          <p className="rounded-lg bg-stone-50 p-2 text-sm">
+            Spent today: <b>${spent.toFixed(2)}</b> of ${s.dailyBudget.toFixed(2)}
+          </p>
+        )}
+        <NumberField label="Daily spending cap" prefix="$" step={0.25} value={s.dailyBudget} onChange={(n) => update({ dailyBudget: n })} />
+        <NumberField
+          label="Full check only if the quick scan looks at least"
+          suffix="% under resale"
+          value={s.scanMinDiscountPct}
+          onChange={(n) => update({ scanMinDiscountPct: n })}
         />
       </section>
 

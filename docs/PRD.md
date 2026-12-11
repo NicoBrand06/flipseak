@@ -60,6 +60,12 @@ Mistakes are expensive: overpaying wipes out profit, and hesitating loses the de
 - From my item photos and the stored item details: an eBay-style title (≤ 80 characters), a description, and a suggested list price (based on the comps).
 - Also: item specifics, a condition line, and a tip on which photo to add when a detail can't be confirmed. Opened from a flip marked Bought or Listed. Copy-only; nothing is posted.
 
+### 4.5 Automatic deal finding (added 2026-12-11)
+- Muse, Meta's agent, finds Marketplace listings and posts them to FlipSeak's API. FlipSeak itself still never scrapes or logs in.
+- Cheap-first funnel: a quick scan of every listing (no web search), then a full check only for strong candidates, then BUY/NEGOTIATE saved to the Flip Log as Watching.
+- Guards: a daily spending cap (default $1), never paying for the same listing twice, its own API token, and nobody ever contacts sellers automatically.
+- Positioning: finding listings is becoming a commodity (platform agents). FlipSeak's value is judging deals by your rules with real sold prices, and learning from outcomes (estimate accuracy).
+
 ### 4.4 Settings (all editable, nothing hard-coded)
 - Selling fee % and flat fee per sale (defaults are placeholders I should check against eBay's current rates).
 - Default shipping cost by **box size**, not product category, because any kind of item can show up: **small** (mailer: clothes, cards), **medium** (shoe box), **large** (golf club, boots), **extra large** (iron set, golf bag), **local pickup** ($0).

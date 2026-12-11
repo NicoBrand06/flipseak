@@ -4,6 +4,18 @@ import { AUTH_COOKIE, authToken } from "@/lib/auth";
 // Protects every page and API route with APP_PASSWORD so strangers can't spend
 // your API credits. If APP_PASSWORD is unset (local dev), the app is open.
 export async function proxy(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+  // Muse connector: its own bearer token, separate from the app password.
+  if (path.startsWith("/api/agent/")) {
+    if (path === "/api/agent/openapi.json") return NextResponse.next(); // the API description is public
+    const token = process.env.FLIPSEAK_API_TOKEN?.trim();
+    if (!token || token.length < 20)
+      return NextResponse.json({ error: "Automatic deal finding is off. Set FLIPSEAK_API_TOKEN (20+ characters)." }, { status: 503 });
+    const sent = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
+    if (sent !== token) return NextResponse.json({ error: "Wrong or missing API token." }, { status: 401 });
+    return NextResponse.next();
+  }
+
   const password = process.env.APP_PASSWORD;
   if (!password) return NextResponse.next();
 

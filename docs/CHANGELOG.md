@@ -157,3 +157,28 @@ What was built, and the decisions behind it, in order. Written for the FlipSeak 
 **Decisions**
 - **Pause only for what blocks pricing** (what the item is, or an unreadable image). Minor unknowns like size or flex keep the existing yellow "?" flags, so good screenshots never get slowed down.
 - **Pause before comps, not after.** Comp searches are the expensive part, so stopping early protects both accuracy and the $5 budget.
+
+## 2026-12-11 — Automatic deal finding (Muse connector)
+
+**Why:** Nico wanted FlipSeak to find deals on its own, without overspending. Meta's Muse agent can search Marketplace and call outside APIs, so it finds listings and FlipSeak judges them.
+
+**Built**
+- **`POST /api/agent/scan`**: takes 1 to 20 listings (title, price, and optionally description, link, photo link, location) and returns a result for each.
+- **The funnel** (`src/lib/agent.ts`):
+  1. Dedupe: a listing that was already checked is returned as `duplicate` for free (keyed by Marketplace item id, link, or title + price).
+  2. Quick scan: one Haiku call for the whole batch, no web search. It estimates used resale and gets a "price book" of your recent cached sold medians, so it uses real numbers where it can. Under $0.001 per listing.
+  3. A full check (identify, sold comps with web search, the same verdict math) runs only if the quick estimate shows the price at least **50% under resale** (60% when confidence is low), at most 3 per request, best first.
+  4. BUY and NEGOTIATE results are saved to the Flip Log as **Watching**, with "Found by Muse" and the listing link in the notes.
+- **Spending guards:** a daily cap (default **$1**, editable) tracked from the real token and search counts the API reports. Each step reserves its worst-case cost first, so one request can't overshoot. Listings stopped by the cap aren't marked as checked, so they can be sent again tomorrow. Today's spend shows in Settings.
+- **Security:** the agent API uses its own bearer token (`FLIPSEAK_API_TOKEN`, 20+ characters), separate from the app password. It's off when the token isn't set. The OpenAPI description at `/api/agent/openapi.json` is public and tells the agent never to contact sellers.
+- Photo links from Muse are sent to Claude as image URLs. If a link fails, the check retries with text only.
+- New tables `agent_spend` and `agent_seen` (re-run `schema.sql`). 8 new unit tests (28 total).
+
+**Decisions**
+- **Muse finds listings and FlipSeak decides.** No scraping by FlipSeak; Muse is Meta's own agent on Meta's own platform.
+- **The quick-scan bar (50%) is stricter than the buy rule (35%)** because quick estimates have no sold comps. Low-confidence estimates need 10 more points. Both are editable.
+- **The quick scan doesn't see the asking price**, so the estimate isn't anchored to what the seller wants.
+- **PASS results aren't saved to the log**, to avoid clutter from automatic volume. The API response still returns them.
+- **Never contact sellers.** It's in the API description and in the Muse setup message, since Muse has been reported closing a sale and sharing an address without asking.
+
+**Verified:** end to end against a local Supabase-compatible database with a mock Claude server: token required, a strong listing got a BUY and was saved to the log, weak ones were skipped, a broken photo link fell back to text, resending returned `duplicate` with no new spend, the cap returned `over_budget` without marking the listing checked, and the second scan received the price book. Not yet run with real Claude or real Muse.

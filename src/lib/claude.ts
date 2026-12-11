@@ -2,6 +2,8 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
+import { usageCost } from "./cost";
+import type { IncomingListing, QuickEstimate } from "./scan";
 import { SIZES, type Comp, type Item } from "./types";
 
 // The API key is read from the ANTHROPIC_API_KEY environment variable by the SDK.
@@ -59,7 +61,7 @@ const IdentifySchema = z.object({
     }),
   ),
 });
-export type IdentifyResult = Omit<z.infer<typeof IdentifySchema>, "items"> & { items: Item[] };
+export type IdentifyResult = Omit<z.infer<typeof IdentifySchema>, "items"> & { items: Item[]; cost_usd: number };
 
 const IDENTIFY_SYSTEM = `You identify used items from Facebook Marketplace listings (screenshots and/or pasted text) so a reseller can look up what they sell for. Items can be anything: clothing, sneakers, collectibles, trading cards, toys, electronics, sporting goods, tools, home goods.
 
@@ -84,19 +86,22 @@ Rules:
 - needs_clarification: true when the screenshot/text is too poor to price safely: blurry, cropped, too small to read, or you can't tell WHAT the main item is specifically enough to look up sales (e.g. "a driver" with no readable brand/model, "jacket" with no brand, a card with no readable name/set). Do NOT set it for minor unknown specs like size or flex; those go in uncertain_fields. When true, clarify_reason says in one or two plain sentences what you couldn't see and exactly what would fix it, e.g. "I can't read the model on the club head. Add a screenshot of the listing title or type the model." Otherwise null. Still fill in your best reading of the items.
 - asking_price: the price the seller is asking now, in USD, as a number (if an old price is crossed out, use the current one). null if no price is shown. Don't judge the price; another step does that.`;
 
-export interface ImageInput {
-  media_type: "image/jpeg" | "image/png" | "image/webp" | "image/gif";
-  data: string; // base64, no data: prefix
+export type ImageInput =
+  | {
+      media_type: "image/jpeg" | "image/png" | "image/webp" | "image/gif";
+      data: string; // base64, no data: prefix
+    }
+  | { url: string }; // a public image link (e.g. sent by Muse)
+
+function imageBlock(img: ImageInput): Anthropic.ImageBlockParam {
+  return "url" in img
+    ? { type: "image", source: { type: "url", url: img.url } }
+    : { type: "image", source: { type: "base64", media_type: img.media_type, data: img.data } };
 }
 
 export async function identifyItems(images: ImageInput[], text: string): Promise<IdentifyResult> {
   const content: Anthropic.ContentBlockParam[] = [
-    ...images.map(
-      (img): Anthropic.ImageBlockParam => ({
-        type: "image",
-        source: { type: "base64", media_type: img.media_type, data: img.data },
-      }),
-    ),
+    ...images.map(imageBlock),
     {
       type: "text",
       text: text.trim()
@@ -121,6 +126,7 @@ export async function identifyItems(images: ImageInput[], text: string): Promise
   return {
     ...parsed,
     items: parsed.items.map((it) => ({ ...it, id: crypto.randomUUID() })),
+    cost_usd: usageCost(MODEL, response.usage),
   };
 }
 
@@ -191,7 +197,9 @@ function olderThanAYear(date: string | null): boolean {
 
 const normUrl = (u: string) => u.replace(/^https?:\/\/(www\.)?/, "").replace(/[?#].*$/, "").replace(/\/$/, "");
 
-export async function findSoldComps(item: Item): Promise<{ comps: Comp[]; notes: string | null; searches: number }> {
+export async function findSoldComps(
+  item: Item,
+): Promise<{ comps: Comp[]; notes: string | null; searches: number; cost_usd: number }> {
   const describe = [
     `Item: ${item.label}`,
     `Search query: ${item.search_query}`,
@@ -211,6 +219,7 @@ export async function findSoldComps(item: Item): Promise<{ comps: Comp[]; notes:
   ];
   const allBlocks: Anthropic.ContentBlock[] = [];
   let searches = 0;
+  let cost = 0;
   let response: Anthropic.Message | null = null;
 
   // Server-side web search can pause long turns; resume up to 3 times.
@@ -225,6 +234,7 @@ export async function findSoldComps(item: Item): Promise<{ comps: Comp[]; notes:
     });
     allBlocks.push(...response.content);
     searches += response.usage.server_tool_use?.web_search_requests ?? 0;
+    cost += usageCost(MODEL, response.usage);
     if (response.stop_reason !== "pause_turn") break;
     messages.push({ role: "assistant", content: response.content });
   }
@@ -260,7 +270,7 @@ export async function findSoldComps(item: Item): Promise<{ comps: Comp[]; notes:
       };
     });
 
-  return { comps, notes: parsed.data.notes ?? null, searches };
+  return { comps, notes: parsed.data.notes ?? null, searches, cost_usd: cost };
 }
 
 // ---------- 3. Write an eBay listing ----------
@@ -304,12 +314,7 @@ export async function writeListing(
     .join("\n");
 
   const content: Anthropic.ContentBlockParam[] = [
-    ...images.map(
-      (img): Anthropic.ImageBlockParam => ({
-        type: "image",
-        source: { type: "base64", media_type: img.media_type, data: img.data },
-      }),
-    ),
+    ...images.map(imageBlock),
     { type: "text", text: `${images.length ? "Photos of the item are above.\n\n" : ""}Write the eBay listing.\n\n${details}` },
   ];
 
@@ -326,4 +331,62 @@ export async function writeListing(
   const parsed = response.parsed_output;
   if (!parsed) throw new ClaudeError("Couldn't read the listing result. Try again.");
   return parsed;
+}
+
+// ---------- 4. Quick scan: cheap resale estimate for many listings ----------
+
+const QuickSchema = z.object({
+  estimates: z.array(
+    z.object({
+      index: z.number().int(),
+      label: z.string(),
+      est_resale: z.number().nullable(),
+      confidence: z.enum(["low", "medium", "high"]),
+      reason: z.string(),
+    }),
+  ),
+});
+
+const QUICK_SYSTEM = `You do a fast first pass over used-item listings for a reseller who resells on eBay. For each listing, estimate what the WHOLE listing would typically sell for USED on eBay (sold prices, not asking prices), from your own knowledge. Items can be anything: clothing, sneakers, cards, collectibles, electronics, golf clubs, furniture.
+
+- est_resale: your best single number in USD for the whole listing (sum the pieces of a bundle). null if you can't tell what the item is.
+- confidence: "high" only for well-known items with stable used prices; "low" when the item, model, size or condition is unclear, or prices vary a lot.
+- reason: at most 12 words, e.g. "2005 driver, common, sells $25-40 used".
+- label: short item name.
+- Never inflate estimates. When unsure, estimate lower and mark confidence low.
+- You are NOT judging the asking price; just estimate resale.`;
+
+/** One cheap call for up to 20 listings. No web search. */
+export async function quickEstimate(
+  listings: IncomingListing[],
+  priceBook: string,
+): Promise<{ estimates: QuickEstimate[]; cost_usd: number }> {
+  const lines = listings
+    .map((l, i) =>
+      [
+        `#${i}: ${l.title}`,
+        l.description && `   ${l.description.slice(0, 400).replace(/\s+/g, " ")}`,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    )
+    .join("\n");
+  const response = await client.messages.parse({
+    model: MODEL,
+    max_tokens: 3000,
+    system: QUICK_SYSTEM,
+    output_config: { effort: "low", format: zodOutputFormat(QuickSchema) },
+    messages: [
+      {
+        role: "user",
+        content:
+          (priceBook ? `Recent sold prices the reseller already found (trust these over your own memory):\n${priceBook}\n\n` : "") +
+          `Estimate used resale for each listing:\n${lines}`,
+      },
+    ],
+  });
+  const cost_usd = usageCost(MODEL, response.usage);
+  const parsed = response.parsed_output;
+  if (response.stop_reason === "refusal" || !parsed) return { estimates: [], cost_usd };
+  return { estimates: parsed.estimates.filter((e) => e.index >= 0 && e.index < listings.length), cost_usd };
 }

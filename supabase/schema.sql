@@ -44,12 +44,25 @@ create table if not exists app_settings (
   updated_at timestamptz not null default now()
 );
 
+-- Automatic deal finding (Muse): spend per day, and listings already checked.
+create table if not exists agent_spend (
+  day date primary key,          -- local day (America/Los_Angeles by default)
+  usd numeric not null default 0
+);
+create table if not exists agent_seen (
+  key text primary key,          -- Marketplace item id, link, or title+price
+  summary text,
+  created_at timestamptz not null default now()
+);
+
 -- Only the server (service role key) touches these tables. Row Level Security
 -- on with no policies means the public anon key can't read or write them.
 alter table comp_cache enable row level security;
 alter table flips enable row level security;
 alter table app_settings enable row level security;
+alter table agent_spend enable row level security;
+alter table agent_seen enable row level security;
 
 -- Let the server's service_role key use the tables even if "Grant API access to
 -- new tables automatically" was turned off when the project was created.
-grant all on table comp_cache, flips, app_settings to service_role;
+grant all on table comp_cache, flips, app_settings, agent_spend, agent_seen to service_role;

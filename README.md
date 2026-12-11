@@ -57,6 +57,18 @@ Without Supabase, the Deal Checker still works: comps are cached in memory and s
 2. Under Environment Variables, add `ANTHROPIC_API_KEY`, `APP_PASSWORD`, and (if used) `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
 3. Deploy. Open the URL on your phone, sign in, then use Share → Add to Home Screen.
 
+### 6. Automatic deal finding with Muse (optional)
+Meta's Muse agent finds listings on Marketplace and sends them to FlipSeak, which decides which are worth money. Needs the Vercel deploy (Muse can't reach your laptop) and Supabase.
+1. Make a long random token. In Terminal: `openssl rand -hex 24`. Copy the output.
+2. In Vercel → your project → Settings → Environment Variables, add `FLIPSEAK_API_TOKEN` = that token. Redeploy.
+3. Re-run [supabase/schema.sql](supabase/schema.sql) in the Supabase SQL Editor (adds the spend and "already checked" tables).
+4. In Muse, send a message like this (fill in your Vercel URL), and paste the token when Muse asks for an API key in its secure prompt, not in the chat:
+   > Connect to my FlipSeak API. The OpenAPI spec is at https://YOUR-APP.vercel.app/api/agent/openapi.json and it uses a bearer token. Then: search Facebook Marketplace near me for used golf clubs, sneakers, and Patagonia/North Face jackets. Send what you find to FlipSeak's scanListings in batches of up to 20 (title, price, description, link, main photo link). Tell me only the BUY and NEGOTIATE results, with the link and the max price. Never message, make offers to, or share my info with sellers.
+5. In Muse's Settings, set the approval policy so it asks before any action outside FlipSeak.
+6. Spending: FlipSeak's Settings → "Automatic deal finding" shows today's spend and the daily cap ($1 by default).
+
+**How the funnel saves money:** every listing first gets a quick scan (one cheap Claude call per batch, no web search, under $0.001 per listing) that estimates resale from Claude's knowledge plus prices you've already looked up. Only listings that look at least 50% under resale (60% if the estimate is shaky) get a full check with sold comps. The full check uses the same rules as the Deal Checker. BUY/NEGOTIATE results go into your Flip Log as **Watching** with the listing link in the notes. The same listing is never paid for twice, and nothing runs past the daily cap.
+
 ---
 
 ## How to test step 1 (Deal Checker)
@@ -104,6 +116,23 @@ Automated tests cover the deal math and the dashboard metrics: `npm test`. Type 
 
 Each listing costs well under a cent (Haiku, no web search). Photos add a little.
 
+## How to test automatic deal finding
+
+Replace `URL` with your Vercel address and `TOKEN` with your `FLIPSEAK_API_TOKEN`:
+```bash
+curl -s -X POST URL/api/agent/scan -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" \
+  -d '{"listings":[{"title":"TaylorMade Stealth 2 driver 10.5 stiff","price":60},{"title":"Nike hoodie size L","price":25}]}'
+```
+| Test | What you should see |
+|---|---|
+| Run the command above | One result per listing: `checked` (with verdict, max buy, offer) or `skipped` (with the quick estimate and why) |
+| Run it again | `duplicate` for both, and no extra spend |
+| No or wrong token | `401 Wrong or missing API token` |
+| Settings page | "Spent today: $0.0X of $1.00" |
+| Flip Log | Any BUY/NEGOTIATE appears as Watching, with "Found by Muse" in its notes |
+| Set the daily cap to $0.05 and send a new strong listing | `over_budget`, and it isn't marked as checked, so it can be sent again tomorrow |
+
+
 ---
 
 ## How it works
@@ -126,6 +155,7 @@ Verdict math runs in the browser (src/lib/calc.ts), so edits are instant and fre
 | `src/lib/flips.ts` | Flip Log types, dashboard metrics, CSV export (unit tested) |
 | `src/app/log/`, `src/app/api/flips/` | Flip Log pages and API |
 | `src/lib/listing.ts`, `src/components/ListingWriter.tsx`, `src/app/api/listing/` | Listing Generator: price suggestion and title limit (unit tested), UI, API |
+| `src/lib/scan.ts`, `src/lib/agent.ts`, `src/app/api/agent/` | Automatic deal finding: funnel rules (unit tested), budget, dedupe, Muse API |
 | `supabase/schema.sql` | Database tables |
 
 **Costs:** the default model is Claude Haiku 5.5 ($0.10 / $0.50 per million input/output tokens). Web search costs $10 per 1,000 searches, capped at 5 per item. A new single-item check costs about $0.03 to $0.06, and cached repeats cost nothing. Set `CLAUDE_MODEL=claude-sonnet-5-5` if comps look weak, at roughly 10× the token cost.

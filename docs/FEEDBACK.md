@@ -14,6 +14,7 @@ Every piece of feedback from real use, what it told us, and what changed. The us
 | 2026-12-11 | "It's struggling to find comps, which I find hard to believe" (TaylorMade r7 set) | Web search can't see most eBay sold listings, and specific queries gave up too early | "See eBay sold ↗" button per item, step-by-step broader searches, price guides as an unticked last resort |
 | 2026-12-11 | "Checking each listing with screenshot, price and description takes longer than looking yourself. Make it so you just paste the URL" | **Key insight: if a check is slower than eyeballing it, the tool loses.** Time per check is the metric that matters, not just accuracy | One screenshot, no typing: the price is read from the image and the check starts automatically. Pasting a Marketplace URL was not built (see decision below) |
 | 2026-12-11 | "I don't want it to make assumptions based on a poorly taken screenshot… ask for a better one or let me type so it can clarify" | Speed only helps if the answer is trustworthy. A confident wrong identification is worse than a 10-second pause | Poor or unclear screenshots now pause before any paid search, explain what's unclear, and ask for a better screenshot or typed details. "Use my best guess anyway" is still one tap |
+| 2026-12-11 | "I wanna automate this so it's just finding me good deals… thinking of using Muse… won't it cost too much?" then "what was the whole point of me making FlipSeak" | Finding listings is becoming free (Meta's own agent does it). The defensible value is judging deals and learning from outcomes. Cost per *good deal found* matters more than cost per search | FlipSeak repositioned as the decision layer: Muse sends listings to a FlipSeak API; a cheap quick scan filters, full checks only for strong candidates, $1/day cap (Nico's pick; $0.25 was suggested) |
 
 ## Decision: screenshot instead of a pasted Marketplace URL
 
@@ -22,3 +23,9 @@ Every piece of feedback from real use, what it told us, and what changed. The us
 - **Status:** Nico agreed (2026-12-11), on the condition that bad screenshots don't lead to guesses (row above).
 - **What we did instead:** removed every typing step from the screenshot flow. Add or paste one screenshot and the check runs by itself, so it's about as fast as pasting a link.
 - **What to measure next:** seconds from opening the app to seeing a verdict, and how often the price is read correctly from the screenshot.
+
+## Decision: daily cap for automatic finding
+
+- **Claude suggested $0.25/day; Nico chose $1/day.** The cap is a ceiling, not a target. Expected real spend is about $0.15 to $0.30/day, because most listings stop at the quick scan.
+- **Trade-off:** at $1/day the $5 credit could last 5 days in the worst case. It's editable in Settings.
+- **What to measure:** cost per BUY/NEGOTIATE found, and how many found deals Nico actually buys. That shows whether the funnel's 50% quick-scan bar is too strict or too loose.

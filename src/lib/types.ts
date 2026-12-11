@@ -60,6 +60,8 @@ export interface Settings {
   minProfit: number; // $ net profit required
   minDiscountPct: number; // buy price must be at least this % under estimated resale
   minOfferPct: number; // lowest offer worth sending, % of asking
+  dailyBudget: number; // $ cap on automatic (Muse) API spend per day
+  scanMinDiscountPct: number; // quick scan must look at least this % under resale to earn a full check
 }
 
 export type Verdict = "BUY" | "NEGOTIATE" | "PASS" | "NEED_COMPS";
