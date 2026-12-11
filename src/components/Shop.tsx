@@ -4,11 +4,13 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 import { usd } from "@/lib/format";
 import { useSettings } from "@/lib/settings";
 import { useMode } from "@/lib/mode";
-import { dealScore, OTHER_SITES, priceScore } from "@/lib/shop";
+import { dealScore, priceScore, SEARCH_SITES } from "@/lib/shop";
 import { ModeToggle } from "./ModeToggle";
 
 interface Listing {
   id: string;
+  source: string; // "ebay" or a SEARCH_SITES id
+  checked_at?: string; // other sites: when FlipSeak opened the page and saw it for sale
   title: string;
   price: number;
   shipping: number | null;
@@ -30,7 +32,9 @@ interface Estimate {
 
 // Which other sites to show search buttons for (saved on this device).
 const SITES_KEY = "flipseak.shop.sites";
-const DEFAULT_SITES = ["marketplace", "depop", "poshmark", "mercari"];
+const ALL_SITES = [{ id: "ebay", name: "eBay" }, ...SEARCH_SITES.map((s) => ({ id: s.id, name: s.name }))];
+const SITE_NAME: Record<string, string> = Object.fromEntries(ALL_SITES.map((s) => [s.id, s.name]));
+const DEFAULT_SITES = ["ebay", "depop", "poshmark", "mercari"];
 const listeners = new Set<() => void>();
 function readSites(): string {
   return (typeof window !== "undefined" && localStorage.getItem(SITES_KEY)) || DEFAULT_SITES.join(",");
@@ -45,7 +49,8 @@ function useSites(): [string[], (ids: string[]) => void] {
     readSites,
     () => DEFAULT_SITES.join(","),
   );
-  return [useMemo(() => raw.split(",").filter(Boolean), [raw]), writeSites];
+  // Drop ids from older versions (e.g. "ebay_sold") that aren't searchable.
+  return [useMemo(() => raw.split(",").filter((id) => id in SITE_NAME), [raw]), writeSites];
 }
 
 function timeLeft(iso: string | null): string | null {
@@ -54,6 +59,13 @@ function timeLeft(iso: string | null): string | null {
   if (!Number.isFinite(ms) || ms <= 0) return null;
   const h = Math.floor(ms / 3_600_000);
   return h >= 48 ? `${Math.floor(h / 24)}d left` : h >= 1 ? `${h}h left` : `${Math.max(1, Math.floor(ms / 60_000))}m left`;
+}
+
+function ago(iso: string | undefined, now: number): string | null {
+  if (!iso) return null;
+  const m = Math.floor((now - Date.parse(iso)) / 60_000);
+  if (!Number.isFinite(m)) return null;
+  return m < 1 ? "checked just now" : m < 60 ? `checked ${m}m ago` : `checked ${Math.floor(m / 60)}h ago`;
 }
 
 export function Shop() {
@@ -70,40 +82,76 @@ export function Shop() {
   const [showFilters, setShowFilters] = useState(false);
 
   const [searched, setSearched] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [scoring, setScoring] = useState(false);
+  const [ebayState, setEbayState] = useState<"off" | "loading" | "done" | "no_keys" | "error">("off");
+  const [othersState, setOthersState] = useState<"off" | "loading" | "done" | "error">("off");
+  const [scoring, setScoring] = useState(0); // batches still being scored
   const [error, setError] = useState<string | null>(null);
+  const [othersError, setOthersError] = useState<string | null>(null);
   const [scoreError, setScoreError] = useState<string | null>(null);
   const [listings, setListings] = useState<Listing[]>([]);
-  const [estimates, setEstimates] = useState<Record<number, Estimate>>({});
+  const [estimates, setEstimates] = useState<Record<string, Estimate>>({});
+  const [now, setNow] = useState(0);
+  const loading = ebayState === "loading" && othersState !== "done";
+  const otherSites = sites.filter((id) => id !== "ebay");
 
   async function search(e?: React.FormEvent) {
     e?.preventDefault();
     const query = q.trim();
-    if (query.length < 2) return;
-    setLoading(true);
+    if (query.length < 2 || sites.length === 0) return;
     setError(null);
+    setOthersError(null);
     setScoreError(null);
     setListings([]);
     setEstimates({});
     setSearched(query);
-    const params = new URLSearchParams({ q: query, condition, format });
-    if (parseFloat(maxPrice) > 0) params.set("maxPrice", String(parseFloat(maxPrice)));
-    try {
-      const res = await fetch(`/api/shop/search?${params}`);
-      const d = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(d.error || "Search failed.");
-      setListings(d.listings);
-      setLoading(false);
-      if (d.listings.length > 0) score(d.listings);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Search failed.");
-      setLoading(false);
-    }
+    const max = parseFloat(maxPrice) > 0 ? parseFloat(maxPrice) : undefined;
+    const add = (items: Listing[]) => {
+      setNow(Date.now());
+      setListings((prev) => [...prev, ...items]);
+      if (items.length > 0) score(items);
+    };
+
+    // eBay (fast, official API) and the other sites (AI search, slower) run side by side.
+    if (sites.includes("ebay")) {
+      setEbayState("loading");
+      const params = new URLSearchParams({ q: query, condition, format });
+      if (max) params.set("maxPrice", String(max));
+      fetch(`/api/shop/search?${params}`)
+        .then(async (res) => {
+          const d = await res.json().catch(() => ({}));
+          if (res.status === 503 && d.code === "no_ebay") return setEbayState("no_keys");
+          if (!res.ok) throw new Error(d.error || "eBay search failed.");
+          setEbayState("done");
+          add((d.listings as Omit<Listing, "source">[]).map((l) => ({ ...l, source: "ebay" })));
+        })
+        .catch((err) => {
+          setEbayState("error");
+          setError(err instanceof Error ? err.message : "eBay search failed.");
+        });
+    } else setEbayState("off");
+
+    if (otherSites.length > 0) {
+      setOthersState("loading");
+      fetch("/api/shop/others", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ q: query, sites: otherSites, maxPrice: max, condition }),
+      })
+        .then(async (res) => {
+          const d = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(d.error || "Couldn't search the other sites.");
+          setOthersState("done");
+          add(d.listings);
+        })
+        .catch((err) => {
+          setOthersState("error");
+          setOthersError(err instanceof Error ? err.message : "Couldn't search the other sites.");
+        });
+    } else setOthersState("off");
   }
 
   async function score(items: Listing[]) {
-    setScoring(true);
+    setScoring((n) => n + 1);
     try {
       const res = await fetch("/api/shop/score", {
         method: "POST",
@@ -112,11 +160,14 @@ export function Shop() {
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || "Couldn't estimate resale.");
-      setEstimates(Object.fromEntries((d.estimates as Estimate[]).map((e) => [e.index, e])));
+      const byId = Object.fromEntries(
+        (d.estimates as Estimate[]).filter((e) => items[e.index]).map((e) => [items[e.index].id, e]),
+      );
+      setEstimates((prev) => ({ ...prev, ...byId }));
     } catch (err) {
       setScoreError(err instanceof Error ? err.message : "Couldn't estimate resale.");
     } finally {
-      setScoring(false);
+      setScoring((n) => n - 1);
     }
   }
 
@@ -135,8 +186,8 @@ export function Shop() {
   }
 
   const rows = useMemo(() => {
-    const scored = listings.map((l, i) => {
-      const est = estimates[i];
+    const scored = listings.map((l) => {
+      const est = estimates[l.id];
       const s = !est?.est_resale
         ? null
         : personal
@@ -212,51 +263,49 @@ export function Shop() {
               </label>
             </div>
             <div>
-              <div className="text-xs text-stone-500">Sites (eBay results show here; the others open as searches)</div>
+              <div className="text-xs text-stone-500">Sites to search</div>
               <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
-                <label className="flex items-center gap-1.5 text-stone-400">
-                  <input type="checkbox" checked disabled className="h-4 w-4" /> eBay
-                </label>
-                {OTHER_SITES.map((s) => (
-                  <label key={s.id} className="flex items-center gap-1.5">
+                <button type="button" onClick={() => setSites(sites.length === ALL_SITES.length ? ["ebay"] : ALL_SITES.map((x) => x.id))} className="text-emerald-700 underline">
+                  {sites.length === ALL_SITES.length ? "Only eBay" : "Select all"}
+                </button>
+                {ALL_SITES.map((x) => (
+                  <label key={x.id} className="flex items-center gap-1.5">
                     <input
                       type="checkbox"
-                      checked={sites.includes(s.id)}
-                      onChange={(e) => setSites(e.target.checked ? [...sites, s.id] : sites.filter((x) => x !== s.id))}
+                      checked={sites.includes(x.id)}
+                      onChange={(e) => setSites(e.target.checked ? [...sites, x.id] : sites.filter((id) => id !== x.id))}
                       className="h-4 w-4 accent-emerald-600"
                     />
-                    {s.name}
+                    {x.name}
                   </label>
                 ))}
               </div>
+              <p className="mt-1 text-xs text-stone-500">
+                eBay results are instant. For the other sites, FlipSeak searches the web and opens each listing to make sure it&apos;s still for sale (about 30–60 seconds, roughly 10¢ a search, counted toward your daily cap). FB Marketplace listings are mostly behind a login, so few show up.
+              </p>
             </div>
           </div>
         )}
       </form>
-
-      {searched && sites.length > 0 && (
-        <div className="flex gap-1.5 overflow-x-auto pb-1 text-xs">
-          <span className="shrink-0 self-center text-stone-500">Also on:</span>
-          {OTHER_SITES.filter((s) => sites.includes(s.id)).map((s) => (
-            <a key={s.id} href={s.url(searched)} target="_blank" rel="noreferrer" className="shrink-0 rounded-full bg-white px-3 py-1.5 font-medium text-stone-700 shadow-sm">
-              {s.name} ↗
-            </a>
-          ))}
-        </div>
-      )}
 
       </div>
 
       {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {scoreError && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{scoreError} Results are shown without deal scores.</p>}
 
-      {searched && !loading && !error && (
+      {othersError && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{othersError}</p>}
+      {searched && (
         <p className="text-sm text-stone-600">
-          {listings.length} eBay results
-          {scoring ? " · estimating resale…" : Object.keys(estimates).length ? ` · ${dealCount} meet your rules` : ""}
+          {listings.length} results
+          {ebayState === "loading" && " · searching eBay…"}
+          {ebayState === "no_keys" && " · eBay not connected yet"}
+          {othersState === "loading" && (
+            <span className="animate-pulse"> · checking {otherSites.map((id) => SITE_NAME[id]).join(", ")} (30–60s)…</span>
+          )}
+          {scoring > 0 ? " · estimating resale…" : Object.keys(estimates).length ? ` · ${dealCount} meet your rules` : ""}
         </p>
       )}
-      {loading && <p className="animate-pulse text-sm text-stone-500">Searching eBay…</p>}
+      {loading && listings.length === 0 && <p className="animate-pulse text-sm text-stone-500">Searching…</p>}
 
       <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
         {rows.map(({ l, est, s }) => {
@@ -268,6 +317,11 @@ export function Shop() {
               className={`flex flex-col overflow-hidden rounded-xl bg-white shadow-sm ${s?.isDeal ? "ring-2 ring-emerald-500" : "ring-1 ring-stone-200"}`}
             >
               <a href={l.url} target="_blank" rel="noreferrer" className="relative block aspect-[2/1] overflow-hidden bg-stone-100">
+                {!l.image && (
+                  <span className="absolute inset-0 flex items-center justify-center px-2 text-center text-xs text-stone-400">
+                    No photo · tap to view on {SITE_NAME[l.source] ?? "site"}
+                  </span>
+                )}
                 {l.image && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={l.image} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
@@ -280,6 +334,11 @@ export function Shop() {
                 ) : scoring ? (
                   <span className="absolute left-1.5 top-1.5 h-5 w-12 animate-pulse rounded-md bg-white/80" />
                 ) : null}
+                {l.source !== "ebay" && (
+                  <span className="absolute bottom-1.5 left-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white">
+                    {SITE_NAME[l.source] ?? l.source}
+                  </span>
+                )}
                 {l.format === "auction" && (
                   <span className="absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white">
                     {l.bids ?? 0} bids{left ? ` · ${left}` : ""}
@@ -302,6 +361,7 @@ export function Shop() {
                   <span className="truncate">
                     {est?.est_resale ? `vs ~${usd(est.est_resale)}${est.confidence === "low" ? "?" : ""} · ` : ""}
                     {l.shipping === null ? "+ship?" : l.shipping === 0 ? "free ship" : `incl. ${usd(l.shipping)} ship`}
+                    {l.checked_at && ` · ${ago(l.checked_at, now)}`}
                   </span>
                   <button onClick={() => checkDeal(l)} className="shrink-0 font-semibold text-emerald-700" title={personal ? "Compare sold prices" : "Check with sold comps"}>
                     {personal ? "Compare →" : "Check →"}

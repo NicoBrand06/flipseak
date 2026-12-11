@@ -217,3 +217,22 @@ What was built, and the decisions behind it, in order. Written for the FlipSeak 
 **Decisions**
 - **Same engine, two framings.** Both modes compare against what the item usually sells for used. Reselling then subtracts fees and shipping and applies profit rules. That keeps one estimate to measure (estimate accuracy) while serving both audiences.
 - **The badge goes on the photo** because the eye lands there first when scanning a grid. Price and profit come next, and the title is last.
+
+## 2026-12-11 — Shop pulls listings from Depop, Poshmark, Mercari, Grailed, Etsy (and FB)
+
+**Why:** Nico: the "Also on" links that just open Depop's search are "useless"; he wants every site's deals in one FlipSeak grid, with checkboxes or Select all. Then: "I don't want there to be a chance that my stuff is sold already."
+
+**What changed**
+- New `/api/shop/others`: Claude web search limited to the ticked sites, then opens each listing page with fresh (uncached) fetches and keeps only ones that read as still for sale.
+- Code-side checks: a listing is shown only if its page was actually opened, it's an item page on a ticked site (not a search or closet page), it has a price, and it's under the max price. Duplicates removed.
+- Shop runs eBay and other sites side by side; eBay shows instantly, other sites fill in after 30–60 seconds. All results are scored and sorted together.
+- Site checkboxes now include eBay plus a **Select all** button. "Also on" link buttons removed.
+- Each non-eBay card shows a site label and "checked Xm ago".
+- Costs ~5–15¢ per search, counted toward the daily cap ($0.15 is held back before starting). Same search within 10 minutes is free (cached).
+
+**Decisions**
+- **Confirm before showing.** Opening every page costs tokens, but a sold listing in the grid costs trust. Unconfirmed = not shown.
+- **Never trust a link the model didn't open.** The app cross-checks every URL against the pages actually fetched.
+- **FB Marketplace stays mostly out of reach** because listings need a login. Muse remains the route for Marketplace.
+
+**Checks:** 39/39 unit tests (new: site URL matching, sold/unopened/duplicate/over-max filtering). End-to-end with a mock Claude: sold and never-opened listings dropped, eBay + Depop + Poshmark mixed in one grid, scored and sorted, no "Also on" buttons. Not yet run against real Claude.

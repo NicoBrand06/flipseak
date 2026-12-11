@@ -91,13 +91,13 @@ Meta's Muse agent finds listings on Marketplace and sends them to FlipSeak, whic
 | Deal scores | Wait a few seconds | Each result gets "X% under/over" with rough resale and profit; results re-sort best first; ones meeting both your rules get a green **DEAL** badge and outline |
 | Deals only | Tick **Deals only** | Only DEAL results remain |
 | Filters | Filters & sites → max price, condition, Buy It Now/auctions | Results match |
-| Other sites | Tick Depop/Poshmark/etc. in Filters & sites | "Also on" buttons open the same search on those sites |
+| Other sites | Filters & sites → tick Depop/Poshmark/etc. (or **Select all**) → search | eBay results first; after 30–60s, listings from the other sites join the grid with a site label and "checked Xm ago". Sold listings never appear |
 | Full check | Tap **Check with sold comps** on a result | The Check page opens and runs a full check using the listing's title, photo and price (incl. shipping) |
 | Buying for me | Tap **Buying for me** at the top, search again | Badges compare to the usual used price; cards show "save ~$X"; Check shows GREAT / FAIR / OVERPRICED |
 | Dense grid | Open the Shop on a laptop with a normal-size window | 6 listings across, about 4 rows on screen |
 | Before eBay keys | Search without `EBAY_CLIENT_ID` set | A message saying eBay search isn't set up yet |
 
-Scoring a page of 50 results costs about $0.002 to $0.005 and counts toward the daily cap in Settings.
+Scoring a page of 50 results costs about $0.002 to $0.005. Each search that includes other sites costs about $0.05 to $0.15 (repeating it within 10 minutes is free). Both count toward the daily cap in Settings.
 
 ## How to test step 1 (Deal Checker)
 
