@@ -10,6 +10,8 @@ import { VerdictCard } from "./VerdictCard";
 
 interface Identified {
   asking_price: number | null;
+  needs_clarification: boolean;
+  clarify_reason: string | null;
   is_bundle: boolean;
   listing_summary: string;
   warnings: string[];
@@ -36,6 +38,8 @@ export function DealChecker() {
   const [phase, setPhase] = useState<"input" | "identifying" | "results">("input");
   const [error, setError] = useState<string | null>(null);
   const [identified, setIdentified] = useState<Identified | null>(null);
+  // A poor screenshot pauses here (before any paid comp searches) so the user can clarify.
+  const [unclear, setUnclear] = useState<Identified | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [comps, setComps] = useState<Record<string, CompState>>({});
   const [shipping, setShipping] = useState<Record<string, number | undefined>>({});
@@ -52,7 +56,7 @@ export function DealChecker() {
       setImages(all);
       // One-step flow: the first screenshot(s) start the check right away.
       // Price and details are read from the image, so there's nothing to type.
-      if (images.length === 0 && !text.trim()) check(all);
+      if (images.length === 0 && !text.trim() && !unclear) check(all);
     } catch {
       setError("Couldn't read that image. Try a PNG or JPEG screenshot.");
     }
@@ -95,22 +99,28 @@ export function DealChecker() {
       });
       // Typed price wins; otherwise use the one read from the listing.
       if (!(parseFloat(asking) > 0) && data.asking_price && data.asking_price > 0) setAsking(String(data.asking_price));
-      if (data.items.length === 0) {
+      if (data.needs_clarification || data.items.length === 0) {
+        setUnclear(data);
         setPhase("input");
-        return setError("Couldn't find any items to price in that listing.");
+        return;
       }
-      setIdentified(data);
-      setItems(data.items);
-      setComps({});
-      setShipping({});
-      setMessage(null);
-      setPhase("results");
-      // Look up comps for every item in parallel.
-      data.items.forEach((it) => loadComps(it));
+      showResults(data);
     } catch (e) {
       setPhase("input");
       setError((e as Error).message);
     }
+  }
+
+  function showResults(data: Identified) {
+    setUnclear(null);
+    setIdentified(data);
+    setItems(data.items);
+    setComps({});
+    setShipping({});
+    setMessage(null);
+    setPhase("results");
+    // Look up comps for every item in parallel.
+    data.items.forEach((it) => loadComps(it));
   }
 
   function reset() {
@@ -119,6 +129,7 @@ export function DealChecker() {
     setText("");
     setAsking("");
     setIdentified(null);
+    setUnclear(null);
     setItems([]);
     setComps({});
     setError(null);
@@ -176,7 +187,7 @@ export function DealChecker() {
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={4}
-            placeholder="…and/or paste the listing title and description"
+            placeholder={unclear ? "Type what you know, e.g. \"TaylorMade r7 Draw driver, 9.5°, stiff, asking $60\"" : "Optional: paste the listing text or add details"}
             className="w-full rounded-lg border border-stone-300 p-3"
           />
 
@@ -194,13 +205,29 @@ export function DealChecker() {
 
         {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
+        {unclear && phase !== "identifying" && (
+          <div className="space-y-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+            <p className="font-semibold">Need a better look before checking prices</p>
+            <p>{unclear.clarify_reason || "I couldn't tell exactly what this is from the screenshot."}</p>
+            {unclear.items.length > 0 && (
+              <p className="text-xs text-amber-800">My best guess: {unclear.items.map((i) => i.label).join(", ")}</p>
+            )}
+            <p className="text-xs text-amber-800">Add a clearer screenshot or type the details in the box above, then tap Check again. Nothing has been searched yet, so this costs almost nothing.</p>
+          </div>
+        )}
+
         <button
           onClick={() => check()}
           disabled={phase === "identifying"}
           className="w-full rounded-xl bg-emerald-600 py-4 text-lg font-bold text-white shadow-sm disabled:opacity-60"
         >
-          {phase === "identifying" ? "Identifying…" : "Check this deal"}
+          {phase === "identifying" ? "Identifying…" : unclear ? "Check again" : "Check this deal"}
         </button>
+        {unclear && unclear.items.length > 0 && phase !== "identifying" && (
+          <button onClick={() => showResults(unclear)} className="w-full text-sm font-medium text-stone-600 underline">
+            Use my best guess anyway
+          </button>
+        )}
       </div>
     );
   }

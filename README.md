@@ -64,6 +64,7 @@ Without Supabase, the Deal Checker still works: comps are cached in memory and s
 | Test | What to do | What you should see |
 |---|---|---|
 | One-step check | Tap **+ Screenshot** and pick one listing screenshot (or copy a screenshot and paste it on the page). Don't type anything | The check starts by itself, the asking price is filled in from the screenshot, and you get item cards, sold comps with links and a verdict |
+| Bad screenshot | Use a blurry or cropped screenshot | "Need a better look" says what's unclear. Type the details or add a clearer screenshot, then tap **Check again** (or **Use my best guess anyway**) |
 | No price visible | Use a screenshot that crops out the price | The results ask you to type the asking price |
 | Different categories | Try clothing, a trading card, and a golf club | Specs change per category; shipping box size is sensible (mailer for clothes, large box for a club) |
 | Bundle | A listing with 2+ items | "BUNDLE · N items" and one card per item |

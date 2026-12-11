@@ -143,4 +143,17 @@ What was built, and the decisions behind it, in order. Written for the FlipSeak 
 - If the price can't be read, the results ask for it instead of showing a wrong verdict.
 - New `docs/FEEDBACK.md`: a log of every piece of user feedback, the insight behind it, and what changed.
 
-**Decision:** paste-a-URL wasn't built, because fetching Facebook pages is scraping (against the project's rule and Facebook's terms) and they usually need a login. Removing the typing gets close to the same speed without that risk. Waiting on Nico's confirmation.
+**Decision:** paste-a-URL wasn't built, because fetching Facebook pages is scraping (against the project's rule and Facebook's terms) and they usually need a login. Removing the typing gets close to the same speed without that risk. Nico agreed.
+
+## 2026-12-11 — Ask instead of guessing on a bad screenshot
+
+**Why:** Nico didn't want fast checks built on guesses from a poor screenshot.
+
+**Built**
+- The identify step now says when a screenshot is too poor to price: blurry, cropped, or the brand/model can't be read. It also says what would fix it ("add a screenshot of the title or type the model").
+- When that happens, the check **pauses before any comp search**, so a bad screenshot costs a fraction of a cent, not a full check. It shows what's unclear and its best guess, and asks for a clearer screenshot or typed details. **Check again** re-reads everything together.
+- **Use my best guess anyway** continues with one tap if you know it's fine.
+
+**Decisions**
+- **Pause only for what blocks pricing** (what the item is, or an unreadable image). Minor unknowns like size or flex keep the existing yellow "?" flags, so good screenshots never get slowed down.
+- **Pause before comps, not after.** Comp searches are the expensive part, so stopping early protects both accuracy and the $5 budget.
