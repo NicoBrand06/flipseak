@@ -132,11 +132,16 @@ const COMPS_SYSTEM = `You find recent SOLD prices for used golf equipment so a r
 
 Rules:
 - Only use SOLD / completed sales: eBay sold or completed listings, SidelineSwap sold items, 2nd Swing / GlobalGolf used price history if it states a sale. NEVER use active asking prices, "buy it now" prices of unsold listings, or new retail prices.
-- Prefer sales from the last 90 days. Skip anything clearly older.
-- Match the item as exactly as you can: same model, club type, and loft/set makeup. Flex and handedness matter less but note them. Mark match "exact", "close" (same model, different loft/flex/shaft) or "loose" (similar model year or variant).
+- Prefer sales from the last 90 days. If you find fewer than 3 of those, widen to the last 12 months rather than returning nothing. Rare or premium models (L.A.B. Golf, Scotty Cameron limited runs, etc.) sell less often, so older sales are expected.
+- Match the item as exactly as you can: same model, club type, and loft/set makeup. Mark match:
+  - "exact": same model and specs, sold in the last 90 days, used condition.
+  - "close": same model but a different loft/flex/shaft/length, OR sold new/unused, OR sold 90 days to 6 months ago.
+  - "loose": similar variant or model year, OR sold more than 6 months ago.
+- Prefer returning an older or new-condition sale marked "close"/"loose" over returning nothing. The user decides what to include.
 - price is the item price in USD WITHOUT shipping.
 - url must be a real link you saw in the search results for that sale or for the page listing those sales. Use null if you don't have one. Never invent URLs.
-- Aim for 3 to 8 comps. Quality beats quantity. If you find none, return an empty list and say why in notes.
+- Aim for 3 to 8 comps. If you truly find none, return an empty list.
+- notes: at most 2 short sentences (e.g. "Few recent sales; widened to 12 months.").
 - Use at most ${MAX_SEARCHES} searches.
 
 When finished, reply with ONLY a JSON object, no prose and no code fences:

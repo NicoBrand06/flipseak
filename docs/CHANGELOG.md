@@ -35,3 +35,12 @@ What was built, and the decisions behind it, in order. Written for the FlipSeak 
 **Known gaps**
 - Not yet tested against the live Claude API (no key in the build environment). The first real checks may need prompt tuning.
 - Comp quality depends on what web search can see of eBay sold listings. The override rate metric will show how often that falls short.
+
+## 2026-12-11 — First live test fixes
+
+**What happened:** Nico's first real check (an L.A.B. Golf OZ.1i HS putter) identified the item correctly and flagged its uncertain specs, but returned **zero comps**. The prompt's strict 90-day, used-only rule threw out the only real sale (new, about 100 days old). For rare or premium clubs, too strict means no answer at all.
+
+**Changed**
+- The comp search now widens to 12 months when it finds fewer than 3 sales in 90 days. Older sales and sales of new items are kept but labelled "close" or "loose", and loose ones start unticked. *Decision: show more evidence with labels and let the user decide, instead of hiding it.*
+- Search notes are capped at 2 sentences and collapsed under "Search notes" instead of filling the card.
+- A clearer error appears when `ANTHROPIC_API_KEY` is missing (setup friction from the first run).

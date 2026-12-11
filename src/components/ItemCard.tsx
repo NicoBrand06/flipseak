@@ -124,7 +124,13 @@ export function ItemCard(props: {
           </p>
         )}
         {comps.status === "done" && comps.comps.length === 0 && (
-          <p className="text-sm text-stone-500">No sold comps found. {comps.notes} Add your own below.</p>
+          <p className="text-sm text-stone-500">No sold comps found. Add your own below, or edit the eBay search and search again.</p>
+        )}
+        {comps.status === "done" && comps.notes && (
+          <details className="text-xs text-stone-500">
+            <summary className="cursor-pointer">Search notes</summary>
+            <p className="mt-1">{comps.notes}</p>
+          </details>
         )}
         <ul className="divide-y divide-stone-100">
           {comps.comps.map((c) => (
