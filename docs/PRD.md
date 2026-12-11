@@ -66,6 +66,10 @@ Mistakes are expensive: overpaying wipes out profit, and hesitating loses the de
 - **Not done, on purpose:** scraping other sites (against the project rule and their terms; breaks often), or AI web search as the listing feed (about a minute and 5 to 10 cents per search, often stale).
 - **Honest limitation:** eBay-to-eBay flips have thinner margins than Marketplace finds. The best eBay deals are usually poorly titled listings, auctions ending with few bids, and local-pickup items.
 
+### 4.7 Two modes: Reselling and Buying for me (added 2026-12-11)
+- Same "usual used price" estimate. Reselling adds fees, shipping and profit rules; Buying for me only asks "how far under the usual price is this?" (great price = 20%+ under, editable).
+- Widens the audience from resellers to anyone hunting bargains, with no extra API cost.
+
 ### 4.5 Automatic deal finding (added 2026-12-11)
 - Muse, Meta's agent, finds Marketplace listings and posts them to FlipSeak's API. FlipSeak itself still never scrapes or logs in.
 - Cheap-first funnel: a quick scan of every listing (no web search), then a full check only for strong candidates, then BUY/NEGOTIATE saved to the Flip Log as Watching.

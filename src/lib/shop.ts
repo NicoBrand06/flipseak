@@ -18,6 +18,17 @@ export function dealScore(totalCost: number, estResale: number, s: Settings): De
   return { discountPct, estProfit, isDeal: discountPct >= s.minDiscountPct && estProfit >= s.minProfit };
 }
 
+export interface PriceScore {
+  discountPct: number; // how far the total cost sits under the typical used price
+  isDeal: boolean;
+}
+
+/** "Buying for myself": compare the total price with what it usually sells for used. */
+export function priceScore(totalCost: number, typicalPrice: number, s: Settings): PriceScore {
+  const discountPct = typicalPrice > 0 ? Math.round((1 - totalCost / typicalPrice) * 100) : -100;
+  return { discountPct, isDeal: discountPct >= s.personalMinDiscountPct };
+}
+
 export const OTHER_SITES = [
   { id: "marketplace", name: "FB Marketplace", url: (q: string) => `https://www.facebook.com/marketplace/search/?query=${encodeURIComponent(q)}` },
   { id: "depop", name: "Depop", url: (q: string) => `https://www.depop.com/search/?q=${encodeURIComponent(q)}` },

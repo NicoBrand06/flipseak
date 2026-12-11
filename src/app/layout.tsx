@@ -21,7 +21,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Suspense>
           <Nav />
         </Suspense>
-        <main className="mx-auto max-w-2xl px-4 pb-32 pt-4">{children}</main>
+        <main className="mx-auto max-w-2xl px-4 pb-32 pt-4 has-[[data-wide]]:max-w-[1600px] has-[[data-wide]]:px-3 sm:has-[[data-wide]]:px-6">{children}</main>
       </body>
     </html>
   );

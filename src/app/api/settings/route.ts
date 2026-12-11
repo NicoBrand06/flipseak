@@ -15,6 +15,7 @@ const SettingsSchema = z.object({
   minOfferPct: n,
   dailyBudget: n.optional(),
   scanMinDiscountPct: n.optional(),
+  personalMinDiscountPct: n.optional(),
 });
 
 export async function GET() {

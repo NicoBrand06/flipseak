@@ -67,6 +67,16 @@ export default function SettingsPage() {
       </section>
 
       <section className="space-y-4 rounded-2xl bg-white p-4 shadow-sm">
+        <h2 className="font-semibold">Buying for me</h2>
+        <NumberField
+          label="Call it a great price when it's at least"
+          suffix="% under usual used price"
+          value={s.personalMinDiscountPct}
+          onChange={(n) => update({ personalMinDiscountPct: n })}
+        />
+      </section>
+
+      <section className="space-y-4 rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="font-semibold">Automatic deal finding (Muse)</h2>
         <p className="text-xs text-stone-500">
           Listings sent in by Muse get a cheap quick scan. Only ones that look far enough under resale get a full check with sold comps.

@@ -3,7 +3,9 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { usd } from "@/lib/format";
 import { useSettings } from "@/lib/settings";
-import { dealScore, OTHER_SITES } from "@/lib/shop";
+import { useMode } from "@/lib/mode";
+import { dealScore, OTHER_SITES, priceScore } from "@/lib/shop";
+import { ModeToggle } from "./ModeToggle";
 
 interface Listing {
   id: string;
@@ -57,6 +59,8 @@ function timeLeft(iso: string | null): string | null {
 export function Shop() {
   const router = useRouter();
   const [settings] = useSettings();
+  const [mode] = useMode();
+  const personal = mode === "personal";
   const [sites, setSites] = useSites();
   const [q, setQ] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
@@ -133,7 +137,11 @@ export function Shop() {
   const rows = useMemo(() => {
     const scored = listings.map((l, i) => {
       const est = estimates[i];
-      const s = est?.est_resale ? dealScore(l.total, est.est_resale, settings) : null;
+      const s = !est?.est_resale
+        ? null
+        : personal
+          ? { ...priceScore(l.total, est.est_resale, settings), estProfit: 0 }
+          : dealScore(l.total, est.est_resale, settings);
       return { l, est, s };
     });
     const filtered = dealsOnly ? scored.filter((r) => r.s?.isDeal) : scored;
@@ -141,15 +149,19 @@ export function Shop() {
     return Object.keys(estimates).length
       ? [...filtered].sort((a, b) => (b.s?.discountPct ?? -999) - (a.s?.discountPct ?? -999))
       : filtered;
-  }, [listings, estimates, settings, dealsOnly]);
+  }, [listings, estimates, settings, dealsOnly, personal]);
   const dealCount = rows.filter((r) => r.s?.isDeal).length;
 
   return (
-    <div className="space-y-4">
+    <div data-wide className="space-y-4">
+      <div className="max-w-2xl space-y-4">
+      <ModeToggle />
       <div>
         <h1 className="text-2xl font-bold">Find deals</h1>
         <p className="text-sm text-stone-600">
-          Search live listings. Each one gets a resale estimate and is ranked by how far under resale it is, using your rules ({settings.minDiscountPct}% under, ${settings.minProfit} profit).
+          {personal
+            ? `Search live listings, ranked by how far under the usual used price they are. A great price is ${settings.personalMinDiscountPct}%+ under.`
+            : `Search live listings, ranked by how far under resale they are, using your flip rules (${settings.minDiscountPct}% under, $${settings.minProfit} profit).`}
         </p>
       </div>
 
@@ -169,7 +181,7 @@ export function Shop() {
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <label className="flex items-center gap-1.5">
             <input type="checkbox" checked={dealsOnly} onChange={(e) => setDealsOnly(e.target.checked)} className="h-4 w-4 accent-emerald-600" />
-            Deals only
+            {personal ? "Great prices only" : "Deals only"}
           </label>
           <button type="button" onClick={() => setShowFilters(!showFilters)} className="ml-auto text-emerald-700 underline">
             {showFilters ? "Hide filters" : "Filters & sites"}
@@ -233,6 +245,8 @@ export function Shop() {
         </div>
       )}
 
+      </div>
+
       {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {scoreError && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{scoreError} Results are shown without deal scores.</p>}
 
@@ -244,57 +258,67 @@ export function Shop() {
       )}
       {loading && <p className="animate-pulse text-sm text-stone-500">Searching eBay…</p>}
 
-      <ul className="space-y-2">
-        {rows.map(({ l, est, s }) => (
-          <li key={l.id} className={`flex gap-3 rounded-2xl bg-white p-2.5 shadow-sm ${s?.isDeal ? "ring-2 ring-emerald-500" : ""}`}>
-            <a href={l.url} target="_blank" rel="noreferrer" className="h-24 w-24 shrink-0 overflow-hidden rounded-lg bg-stone-100">
-              {l.image && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={l.image} alt="" loading="lazy" className="h-full w-full object-cover" />
-              )}
-            </a>
-            <div className="min-w-0 flex-1 space-y-1">
-              <a href={l.url} target="_blank" rel="noreferrer" className="line-clamp-2 text-sm font-medium leading-snug">
-                {l.title}
+      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+        {rows.map(({ l, est, s }) => {
+          const left = l.format === "auction" ? timeLeft(l.ends_at) : null;
+          const badgeTone = !s ? "" : s.isDeal ? "bg-emerald-600 text-white" : s.discountPct > 0 ? "bg-white/90 text-stone-800" : "bg-red-600 text-white";
+          return (
+            <li
+              key={l.id}
+              className={`flex flex-col overflow-hidden rounded-xl bg-white shadow-sm ${s?.isDeal ? "ring-2 ring-emerald-500" : "ring-1 ring-stone-200"}`}
+            >
+              <a href={l.url} target="_blank" rel="noreferrer" className="relative block aspect-[2/1] overflow-hidden bg-stone-100">
+                {l.image && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={l.image} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+                )}
+                {s ? (
+                  <span className={`absolute left-1.5 top-1.5 rounded-md px-1.5 py-0.5 text-xs font-bold shadow ${badgeTone}`}>
+                    {s.discountPct >= 0 ? `−${s.discountPct}%` : `+${-s.discountPct}%`}
+                    {s.isDeal && (personal ? " GREAT" : " DEAL")}
+                  </span>
+                ) : scoring ? (
+                  <span className="absolute left-1.5 top-1.5 h-5 w-12 animate-pulse rounded-md bg-white/80" />
+                ) : null}
+                {l.format === "auction" && (
+                  <span className="absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white">
+                    {l.bids ?? 0} bids{left ? ` · ${left}` : ""}
+                  </span>
+                )}
               </a>
-              <div className="text-sm">
-                <b>{usd(l.price, 2)}</b>
-                <span className="text-xs text-stone-500">
-                  {l.shipping === null ? " + ship?" : l.shipping === 0 ? " free ship" : ` + ${usd(l.shipping, 2)} ship`}
-                  {l.format === "auction" && ` · auction${l.bids !== null ? `, ${l.bids} bids` : ""}`}
-                  {l.format === "auction" && timeLeft(l.ends_at) && ` · ${timeLeft(l.ends_at)}`}
-                </span>
-              </div>
-              {s ? (
-                <div className="text-xs">
-                  <span
-                    className={`mr-1 rounded px-1.5 py-0.5 font-semibold ${s.isDeal ? "bg-emerald-600 text-white" : s.discountPct > 0 ? "bg-stone-100 text-stone-700" : "bg-red-50 text-red-700"}`}
-                  >
-                    {s.isDeal ? "DEAL · " : ""}
-                    {s.discountPct >= 0 ? `${s.discountPct}% under` : `${-s.discountPct}% over`}
-                  </span>
-                  <span className="text-stone-500">
-                    resale ~{usd(est!.est_resale)}, {s.estProfit >= 0 ? `profit ~${usd(s.estProfit)}` : `loss ~${usd(-s.estProfit)}`}
-                    {est!.confidence === "low" && " (rough guess)"}
-                  </span>
+              <div className="flex flex-col gap-0.5 px-2 py-1.5">
+                <div className="flex items-baseline justify-between gap-1">
+                  <span className="text-base font-bold leading-tight">{usd(l.total)}</span>
+                  {s && !personal && (
+                    <span className={`text-xs font-semibold ${s.estProfit >= settings.minProfit ? "text-emerald-700" : s.estProfit >= 0 ? "text-stone-600" : "text-red-600"}`}>
+                      {s.estProfit >= 0 ? `+${usd(s.estProfit)}` : `−${usd(-s.estProfit)}`} profit
+                    </span>
+                  )}
+                  {s && personal && s.discountPct > 0 && est?.est_resale && (
+                    <span className="text-xs font-semibold text-emerald-700">save ~{usd(est.est_resale - l.total)}</span>
+                  )}
                 </div>
-              ) : scoring ? (
-                <div className="h-4 w-32 animate-pulse rounded bg-stone-100" />
-              ) : est ? (
-                <div className="text-xs text-stone-400">Couldn&apos;t estimate resale</div>
-              ) : null}
-              <div className="flex gap-3 pt-0.5 text-xs font-medium">
-                <button onClick={() => checkDeal(l)} className="text-emerald-700 underline">Check with sold comps</button>
-                <a href={l.url} target="_blank" rel="noreferrer" className="text-stone-500 underline">eBay ↗</a>
+                <div className="flex items-center justify-between gap-1 text-[11px] text-stone-500">
+                  <span className="truncate">
+                    {est?.est_resale ? `vs ~${usd(est.est_resale)}${est.confidence === "low" ? "?" : ""} · ` : ""}
+                    {l.shipping === null ? "+ship?" : l.shipping === 0 ? "free ship" : `incl. ${usd(l.shipping)} ship`}
+                  </span>
+                  <button onClick={() => checkDeal(l)} className="shrink-0 font-semibold text-emerald-700" title={personal ? "Compare sold prices" : "Check with sold comps"}>
+                    {personal ? "Compare →" : "Check →"}
+                  </button>
+                </div>
+                <a href={l.url} target="_blank" rel="noreferrer" title={l.title} className="truncate text-xs text-stone-700">
+                  {l.title}
+                </a>
               </div>
-            </div>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
 
       {Object.keys(estimates).length > 0 && (
         <p className="text-center text-xs text-stone-500">
-          Resale estimates are quick AI guesses, not sold comps. Tap &ldquo;Check with sold comps&rdquo; before buying.
+          Price estimates are quick AI guesses, not sold comps. Tap &ldquo;{personal ? "Compare" : "Check"}&rdquo; on a listing to confirm with sold comps before buying.
         </p>
       )}
     </div>

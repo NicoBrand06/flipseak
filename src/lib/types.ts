@@ -62,6 +62,7 @@ export interface Settings {
   minOfferPct: number; // lowest offer worth sending, % of asking
   dailyBudget: number; // $ cap on automatic (Muse) API spend per day
   scanMinDiscountPct: number; // quick scan must look at least this % under resale to earn a full check
+  personalMinDiscountPct: number; // "buying for myself" mode: a great price is at least this % under the typical used price
 }
 
 export type Verdict = "BUY" | "NEGOTIATE" | "PASS" | "NEED_COMPS";

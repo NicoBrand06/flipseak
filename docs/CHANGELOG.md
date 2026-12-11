@@ -203,3 +203,17 @@ What was built, and the decisions behind it, in order. Written for the FlipSeak 
 - **Medium-box shipping in the rough profit,** since the box size isn't known until the item is identified.
 
 **Verified:** end to end in a phone-sized browser with mock eBay and Claude servers: eBay token and search headers and filters, scores and DEAL badges, re-sorting, Deals only, Also-on links, Check with sold comps (photo link passed through), and the eBay challenge hash matching eBay's formula. Not yet run against real eBay (needs Nico's keys).
+
+## 2026-12-11 — "Buying for me" mode and a dense shopping grid
+
+**Built**
+- **Reselling / Buying for me toggle** at the top of Shop and Check (saved on the device).
+  - Reselling: unchanged, so % under resale, estimated profit after fees and shipping, and your flip rules.
+  - Buying for me: % under the usual used price, "save ~$X", and a **Great prices only** filter. On Check, the verdict card becomes GREAT PRICE / FAIR PRICE / OVERPRICED, with the usual used price (median of the ticked sold comps) and a "great price at" target.
+  - New setting: "great price" threshold, 20% under by default.
+- **Compact grid** for scanning many listings: 2 columns on phones, up to 6 on a laptop. 24 listings fit on one 1440×900 screen (checked by test). Each card shows a photo with a −X% / +X% badge (green DEAL or GREAT), total price including shipping, estimated profit or savings, "vs ~$resale", shipping, auction bids and time left, a one-line title (full title on hover), and Check →.
+- The Shop page uses the full window width on desktop; other pages stay narrow.
+
+**Decisions**
+- **Same engine, two framings.** Both modes compare against what the item usually sells for used. Reselling then subtracts fees and shipping and applies profit rules. That keeps one estimate to measure (estimate accuracy) while serving both audiences.
+- **The badge goes on the photo** because the eye lands there first when scanning a grid. Price and profit come next, and the title is last.

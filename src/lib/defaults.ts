@@ -13,4 +13,5 @@ export const DEFAULT_SETTINGS: Settings = {
   minOfferPct: 70,
   dailyBudget: 1,
   scanMinDiscountPct: 50,
+  personalMinDiscountPct: 20,
 };

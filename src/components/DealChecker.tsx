@@ -2,10 +2,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { estimateItem, evaluateDeal, offerMessage } from "@/lib/calc";
 import { resizeImage, type ResizedImage } from "@/lib/image";
+import { useMode } from "@/lib/mode";
 import { useSettings } from "@/lib/settings";
 import type { Comp, Item } from "@/lib/types";
 import { ItemCard, type CompState } from "./ItemCard";
 import { SaveToLog } from "./SaveToLog";
+import { ModeToggle } from "./ModeToggle";
+import { PriceCard } from "./PriceCard";
 import { VerdictCard } from "./VerdictCard";
 
 interface Identified {
@@ -27,6 +30,7 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
 
 export function DealChecker() {
   const [settings] = useSettings();
+  const [mode] = useMode();
 
   // Input
   const [images, setImages] = useState<ResizedImage[]>([]);
@@ -179,6 +183,7 @@ export function DealChecker() {
   if (phase !== "results") {
     return (
       <div className="space-y-4">
+        <ModeToggle />
         <div>
           <h1 className="text-2xl font-bold">Check a deal</h1>
           <p className="text-sm text-stone-600">Add or paste one screenshot of any Marketplace listing. FlipSeak reads the item and price and checks real sold prices. No typing needed.</p>
@@ -275,6 +280,7 @@ export function DealChecker() {
 
   return (
     <div className="space-y-4">
+      <ModeToggle />
       <div className="flex items-center justify-between">
         <button onClick={reset} className="text-sm font-medium text-emerald-700">← New check</button>
         <label className="flex items-center gap-1 text-sm">
@@ -296,7 +302,11 @@ export function DealChecker() {
         </div>
       ) : (
         <>
-          <VerdictCard result={result} message={shownMessage} onMessageChange={setMessage} />
+          {mode === "personal" ? (
+            <PriceCard typical={result.totalResale} asking={askingNum} compCount={estimates.reduce((a, e) => a + e.compCount, 0)} settings={settings} />
+          ) : (
+            <VerdictCard result={result} message={shownMessage} onMessageChange={setMessage} />
+          )}
           {items.length > 0 && (
             <SaveToLog
               key={identified?.listing_summary}

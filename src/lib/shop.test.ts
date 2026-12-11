@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "./defaults";
-import { dealScore, OTHER_SITES } from "./shop";
+import { dealScore, OTHER_SITES, priceScore } from "./shop";
 
 describe("dealScore", () => {
   it("flags a deal only when both rules pass", () => {
@@ -24,5 +24,12 @@ describe("eBay challenge hash (spec example shape)", () => {
   it("hashes challenge + token + endpoint in that order", () => {
     const h = createHash("sha256").update("abc").update("tok").update("https://x.y/z").digest("hex");
     expect(h).toBe(createHash("sha256").update("abctokhttps://x.y/z").digest("hex"));
+  });
+});
+
+describe("priceScore (buying for myself)", () => {
+  it("ignores fees and profit, only compares to the typical price", () => {
+    expect(priceScore(75, 100, DEFAULT_SETTINGS)).toEqual({ discountPct: 25, isDeal: true });
+    expect(priceScore(90, 100, DEFAULT_SETTINGS)).toEqual({ discountPct: 10, isDeal: false });
   });
 });
