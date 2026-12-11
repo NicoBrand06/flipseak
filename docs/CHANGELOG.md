@@ -131,3 +131,16 @@ What was built, and the decisions behind it, in order. Written for the FlipSeak 
 - **The comp search now broadens step by step:** drop minor specs, then brand + model + type, then other phrasings. Ended eBay item pages with a sale price count as comps.
 - **Last-resort price guides** (PGA Value Guide, 2nd Swing / GlobalGolf used prices, card price guides) are allowed, marked "loose" so they start unticked and don't move the estimate unless you tick them.
 - Search cap raised from 4 to 5 per item (about 1 cent more per new item).
+
+## 2026-12-11 — One screenshot, no typing
+
+**Why:** Nico said a check took longer than just looking at the listing himself. See [FEEDBACK.md](FEEDBACK.md).
+
+**Built**
+- The identify step now also reads the **asking price** from the screenshot or text. A typed price still wins.
+- **Auto-start:** adding the first screenshot (picker or paste) starts the check right away. No button and no typing.
+- **Paste anywhere:** ⌘V on a laptop, or long-press and Paste on a phone, adds a screenshot from the clipboard.
+- If the price can't be read, the results ask for it instead of showing a wrong verdict.
+- New `docs/FEEDBACK.md`: a log of every piece of user feedback, the insight behind it, and what changed.
+
+**Decision:** paste-a-URL wasn't built, because fetching Facebook pages is scraping (against the project's rule and Facebook's terms) and they usually need a login. Removing the typing gets close to the same speed without that risk. Waiting on Nico's confirmation.

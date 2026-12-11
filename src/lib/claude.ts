@@ -37,6 +37,7 @@ export function friendlyError(err: unknown, action: string): { message: string; 
 // ---------- 1. Identify items from screenshots / text ----------
 
 const IdentifySchema = z.object({
+  asking_price: z.number().nullable(),
   is_bundle: z.boolean(),
   listing_summary: z.string(),
   warnings: z.array(z.string()),
@@ -78,7 +79,7 @@ Rules:
 - label: short name a reseller would say, e.g. "Patagonia Better Sweater 1/4 Zip, Men's M, Navy" or "TaylorMade Stealth 2 Driver 10.5° Stiff RH".
 - search_query: what to type into eBay to find sold sales of THIS exact item: brand, model/name, and the specs that matter (size, style code, set and card number, grade, loft...). No condition words. Example: "Nike Dunk Low Panda DD1391-100 size 10".
 - warnings: anything the buyer should check in person: counterfeit risk (common for sneakers, designer goods, cards), missing pieces, damage, wrong size, stolen-goods red flags.
-- Ignore the asking price; another step handles pricing.`;
+- asking_price: the price the seller is asking now, in USD, as a number (if an old price is crossed out, use the current one). null if no price is shown. Don't judge the price; another step does that.`;
 
 export interface ImageInput {
   media_type: "image/jpeg" | "image/png" | "image/webp" | "image/gif";

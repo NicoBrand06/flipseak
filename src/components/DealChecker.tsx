@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { estimateItem, evaluateDeal, offerMessage } from "@/lib/calc";
 import { resizeImage, type ResizedImage } from "@/lib/image";
 import { useSettings } from "@/lib/settings";
@@ -9,6 +9,7 @@ import { SaveToLog } from "./SaveToLog";
 import { VerdictCard } from "./VerdictCard";
 
 interface Identified {
+  asking_price: number | null;
   is_bundle: boolean;
   listing_summary: string;
   warnings: string[];
@@ -40,17 +41,38 @@ export function DealChecker() {
   const [shipping, setShipping] = useState<Record<string, number | undefined>>({});
   const [message, setMessage] = useState<string | null>(null);
 
-  async function addFiles(files: FileList | null) {
+  async function addFiles(files: FileList | File[] | null) {
     if (!files) return;
     const room = 4 - images.length;
-    const picked = Array.from(files).slice(0, room);
+    const picked = Array.from(files).filter((f) => f.type.startsWith("image/")).slice(0, room);
+    if (picked.length === 0) return;
     try {
       const resized = await Promise.all(picked.map((f) => resizeImage(f)));
-      setImages((prev) => [...prev, ...resized]);
+      const all = [...images, ...resized];
+      setImages(all);
+      // One-step flow: the first screenshot(s) start the check right away.
+      // Price and details are read from the image, so there's nothing to type.
+      if (images.length === 0 && !text.trim()) check(all);
     } catch {
       setError("Couldn't read that image. Try a PNG or JPEG screenshot.");
     }
   }
+
+  // Paste a screenshot from the clipboard anywhere on the page (⌘V / long-press Paste).
+  const addFilesRef = useRef(addFiles);
+  useEffect(() => {
+    addFilesRef.current = addFiles;
+  });
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));
+      if (files.length === 0) return;
+      e.preventDefault();
+      addFilesRef.current(files);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, []);
 
   async function loadComps(item: Item, refresh = false) {
     setComps((prev) => ({ ...prev, [item.id]: { ...(prev[item.id] ?? { comps: [] }), status: "loading", error: undefined } }));
@@ -62,16 +84,17 @@ export function DealChecker() {
     }
   }
 
-  async function check() {
+  async function check(imgs: ResizedImage[] = images) {
     setError(null);
-    if (!(parseFloat(asking) > 0)) return setError("Enter the asking price.");
-    if (images.length === 0 && !text.trim()) return setError("Add a screenshot or paste the listing text.");
+    if (imgs.length === 0 && !text.trim()) return setError("Add a screenshot or paste the listing text.");
     setPhase("identifying");
     try {
       const data = await postJson<Identified>("/api/identify", {
-        images: images.map(({ media_type, data }) => ({ media_type, data })),
+        images: imgs.map(({ media_type, data }) => ({ media_type, data })),
         text,
       });
+      // Typed price wins; otherwise use the one read from the listing.
+      if (!(parseFloat(asking) > 0) && data.asking_price && data.asking_price > 0) setAsking(String(data.asking_price));
       if (data.items.length === 0) {
         setPhase("input");
         return setError("Couldn't find any items to price in that listing.");
@@ -119,7 +142,7 @@ export function DealChecker() {
       <div className="space-y-4">
         <div>
           <h1 className="text-2xl font-bold">Check a deal</h1>
-          <p className="text-sm text-stone-600">Screenshot any Marketplace listing (clothes, sneakers, cards, golf, anything), add the price, and get a verdict from real sold prices.</p>
+          <p className="text-sm text-stone-600">Add or paste one screenshot of any Marketplace listing. FlipSeak reads the item and price and checks real sold prices. No typing needed.</p>
         </div>
 
         <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
@@ -163,7 +186,7 @@ export function DealChecker() {
               inputMode="decimal"
               value={asking}
               onChange={(e) => setAsking(e.target.value.replace(/[^0-9.]/g, ""))}
-              placeholder="120"
+              placeholder="read from screenshot"
               className="w-full bg-transparent text-lg font-semibold outline-none"
             />
           </label>
@@ -172,7 +195,7 @@ export function DealChecker() {
         {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
         <button
-          onClick={check}
+          onClick={() => check()}
           disabled={phase === "identifying"}
           className="w-full rounded-xl bg-emerald-600 py-4 text-lg font-bold text-white shadow-sm disabled:opacity-60"
         >
@@ -199,6 +222,10 @@ export function DealChecker() {
 
       {anyLoading ? (
         <div className="animate-pulse rounded-2xl bg-white p-6 text-center text-stone-500 shadow-sm">Finding sold comps…</div>
+      ) : askingNum <= 0 ? (
+        <div className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 shadow-sm">
+          Couldn&apos;t read the asking price from the listing. Type it in the <b>Asking $</b> box above to get the verdict.
+        </div>
       ) : (
         <>
           <VerdictCard result={result} message={shownMessage} onMessageChange={setMessage} />

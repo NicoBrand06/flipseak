@@ -13,7 +13,7 @@ Screenshot the listing, type the asking price, and FlipSeak:
 
 It never logs into or scrapes Facebook, and it never sends a message for you.
 
-> Status: all 3 steps built (Deal Checker, Flip Log, Listing Generator). See [docs/PRD.md](docs/PRD.md) for scope and [docs/CHANGELOG.md](docs/CHANGELOG.md) for history.
+> Status: all 3 steps built (Deal Checker, Flip Log, Listing Generator). See [docs/PRD.md](docs/PRD.md) for scope and [docs/CHANGELOG.md](docs/CHANGELOG.md) for history, and [docs/FEEDBACK.md](docs/FEEDBACK.md) for user feedback and what changed because of it.
 
 ---
 
@@ -63,7 +63,8 @@ Without Supabase, the Deal Checker still works: comps are cached in memory and s
 
 | Test | What to do | What you should see |
 |---|---|---|
-| Single item | Screenshot any listing (a jacket, sneakers, a driver); enter its price | One item card with the right specs (e.g. size for clothes), 3 to 8 sold comps with links, a verdict |
+| One-step check | Tap **+ Screenshot** and pick one listing screenshot (or copy a screenshot and paste it on the page). Don't type anything | The check starts by itself, the asking price is filled in from the screenshot, and you get item cards, sold comps with links and a verdict |
+| No price visible | Use a screenshot that crops out the price | The results ask you to type the asking price |
 | Different categories | Try clothing, a trading card, and a golf club | Specs change per category; shipping box size is sensible (mailer for clothes, large box for a club) |
 | Bundle | A listing with 2+ items | "BUNDLE · N items" and one card per item |
 | Text only | Paste a listing description, no screenshot | Same flow |
