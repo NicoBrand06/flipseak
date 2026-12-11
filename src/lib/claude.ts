@@ -253,3 +253,68 @@ export async function findSoldComps(item: Item): Promise<{ comps: Comp[]; notes:
 
   return { comps, notes: parsed.data.notes ?? null, searches };
 }
+
+// ---------- 3. Write an eBay listing ----------
+
+const ListingSchema = z.object({
+  title: z.string(),
+  condition: z.string(),
+  specifics: z.array(z.object({ name: z.string(), value: z.string() })),
+  description: z.string(),
+  photo_notes: z.string().nullable(),
+});
+export type ListingResult = z.infer<typeof ListingSchema>;
+
+const LISTING_SYSTEM = `You write eBay listings for a casual reseller. The item can be anything: clothing, sneakers, cards, collectibles, electronics, golf clubs, home goods.
+
+Rules:
+- title: at most 80 characters. Pack it with the words buyers search for, most important first: brand, model/name, key specs (size, style code, set and number, grade, loft, flex, storage, color), and the item type. No filler like "L@@K", "wow", "rare" unless it truly is, no emojis, no ALL CAPS words except brand styling and codes.
+- condition: one short honest line, e.g. "Pre-owned, light wear on sole" or "New with tags".
+- specifics: eBay item specifics as name/value pairs (Brand, Model, Size, Color, Type, Department, Style Code, Material, Year, Grade, etc. as fit the item). Only include what is known; never invent a spec. Use the given details and what you can clearly see in the photos.
+- description: plain text, short and scannable: one opening sentence, then a few lines covering what it is, condition (every flaw visible in the photos or mentioned in the notes), what's included, and a closing line about shipping fast and well packed. Under 900 characters. No HTML, no markdown symbols like ** or #. No promises you can't back (no "authentic guaranteed" unless the notes say it's verified).
+- Never state anything as fact that you are unsure of. If a detail is uncertain, leave it out or say "see photos".
+- photo_notes: if photos were given and something important can't be confirmed from them (size tag, style code, serial, damage), say what photo to add, in one sentence. Otherwise null.`;
+
+export async function writeListing(
+  item: Item,
+  images: ImageInput[],
+  extraNotes: string,
+): Promise<ListingResult> {
+  const details = [
+    `Item: ${item.label}`,
+    `Type: ${item.item_type}`,
+    item.brand && `Brand: ${item.brand}`,
+    item.model && `Model: ${item.model}`,
+    item.year && `Year: ${item.year}`,
+    ...item.attributes.map((a) => `${a.name}: ${a.value}`),
+    item.condition && `Condition seen in the original listing: ${item.condition}`,
+    item.uncertain_fields.length > 0 && `NOT confirmed (don't state as fact unless the photos show it): ${item.uncertain_fields.join(", ")}`,
+    extraNotes.trim() && `Seller's notes: ${extraNotes.trim()}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const content: Anthropic.ContentBlockParam[] = [
+    ...images.map(
+      (img): Anthropic.ImageBlockParam => ({
+        type: "image",
+        source: { type: "base64", media_type: img.media_type, data: img.data },
+      }),
+    ),
+    { type: "text", text: `${images.length ? "Photos of the item are above.\n\n" : ""}Write the eBay listing.\n\n${details}` },
+  ];
+
+  const response = await client.messages.parse({
+    model: MODEL,
+    max_tokens: 2000,
+    system: LISTING_SYSTEM,
+    output_config: { effort: "low", format: zodOutputFormat(ListingSchema) },
+    messages: [{ role: "user", content }],
+  });
+
+  if (response.stop_reason === "refusal") throw new ClaudeError("Claude declined to write this listing.");
+  if (response.stop_reason === "max_tokens") throw new ClaudeError("The listing was cut off. Try again.");
+  const parsed = response.parsed_output;
+  if (!parsed) throw new ClaudeError("Couldn't read the listing result. Try again.");
+  return parsed;
+}

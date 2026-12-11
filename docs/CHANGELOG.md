@@ -97,3 +97,25 @@ What was built, and the decisions behind it, in order. Written for the FlipSeak 
 - **Bundles are logged as one flip** (one buy price), labelled "Bundle (N): …". Per-piece sale tracking within a bundle is a future idea.
 
 **Verified:** the API and UI were run end to end against a local Postgres + PostgREST stack (Supabase's API layer), covering create, update to sold, validation rejections, list, CSV, settings sync and delete, plus browser screenshots on a phone-sized screen. Not yet run against Nico's real Supabase project.
+
+**Live check (Nico):** works on his real Supabase project after fixing the key and URL (the app now accepts the URL with or without `/rest/v1/`).
+
+## 2026-12-11 — Step 3: Listing Generator
+
+**Built**
+- On a flip marked **Bought** or **Listed**: a "Write the eBay listing" box. For a bundle, pick which piece to list.
+- **Suggested list price** from the comps saved with the flip: about 10% over the sold median, rounded to end in .99, plus "accept around $X or more" (the median). One tap copies it into the List price field.
+- **Write listing** (`/api/listing`): Claude Haiku with structured output turns the saved item details, optional photos (up to 4, resized on the phone) and a free-text note into a title, condition line, item specifics and a plain-text description. It also says which photo to add when a detail can't be confirmed.
+- Title counter, editable fields, and copy buttons for the title, description, or everything at once.
+- 6 new unit tests for the price and title rules (20 total).
+
+**Decisions**
+- **The price is math, not AI.** It comes straight from the comps you approved during the check, so it's free, instant and consistent with the estimate that the accuracy metric measures.
+- **List about 10% above the median.** eBay buyers send offers; listing a bit high lets you accept a typical offer and still land near the median.
+- **The 80-character limit is enforced in code**, cutting at a word boundary, not just requested in the prompt.
+- **Uncertain specs aren't stated as fact.** Fields flagged as unsure during the check are passed as "not confirmed", so the listing only claims them if your photos show it. A wrong size in a listing leads to returns.
+- **Listings are saved on the device (localStorage), not in the database.** No schema change for you to run, and reopening a flip doesn't pay for a new listing. The trade-off: a listing written on your phone isn't on your laptop.
+- **Opened from the Flip Log, not the Deal Checker.** You write a listing for something you own, and the log already has its details and comps.
+- **No web search.** Comps were already found at check time, which keeps each listing under a cent.
+
+**Verified:** unit tests, type check, lint and production build pass. The flow was run in a phone-sized browser with the API mocked: price suggestion, writing, editing, copy everything, "use as list price", reload keeps the listing, and switching bundle pieces. The real Claude call was not run here (no API key in the build environment).

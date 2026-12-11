@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { ListingWriter } from "@/components/ListingWriter";
 import { STATUS_STYLE } from "@/components/statusStyle";
 import { actualProfit, daysBetween, estimateError, STATUS_LABELS, STATUSES, type Flip, type FlipStatus } from "@/lib/flips";
 import { usd } from "@/lib/format";
@@ -122,7 +123,7 @@ export function FlipDetail() {
           <DateField label="Date" value={f.bought_at} onChange={(v) => set({ bought_at: v })} />
         </Group>
       )}
-      {(f.status === "listed" || f.status === "sold") && (
+      {(f.status === "listed" || f.status === "sold" || (f.status === "bought" && f.listed_price !== null)) && (
         <Group title="Listed">
           <Money label="List price" value={f.listed_price} onChange={(v) => set({ listed_price: v })} />
           <DateField label="Date" value={f.listed_at} onChange={(v) => set({ listed_at: v })} />
@@ -154,6 +155,10 @@ export function FlipDetail() {
             tone={err === null ? undefined : Math.abs(err) <= 0.15 ? "good" : "bad"}
           />
         </section>
+      )}
+
+      {(f.status === "bought" || f.status === "listed") && (
+        <ListingWriter flipId={flip.id} items={flip.items} comps={flip.comps} onUseListPrice={(p) => set({ listed_price: p })} />
       )}
 
       <label className="block">

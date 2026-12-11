@@ -56,8 +56,9 @@ Mistakes are expensive: overpaying wipes out profit, and hesitating loses the de
 - **Dashboard:** total profit, average ROI, average days to sell (bought → sold), and **estimate accuracy**.
 - Export all flips to CSV.
 
-### 4.3 Listing Generator (after 4.1 and 4.2 work)
+### 4.3 Listing Generator (built)
 - From my item photos and the stored item details: an eBay-style title (≤ 80 characters), a description, and a suggested list price (based on the comps).
+- Also: item specifics, a condition line, and a tip on which photo to add when a detail can't be confirmed. Opened from a flip marked Bought or Listed. Copy-only; nothing is posted.
 
 ### 4.4 Settings (all editable, nothing hard-coded)
 - Selling fee % and flat fee per sale (defaults are placeholders I should check against eBay's current rates).

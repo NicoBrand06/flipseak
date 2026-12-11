@@ -13,7 +13,7 @@ Screenshot the listing, type the asking price, and FlipSeak:
 
 It never logs into or scrapes Facebook, and it never sends a message for you.
 
-> Status: steps 1–2 of 3 done (Deal Checker, Flip Log). Listing Generator is next. See [docs/PRD.md](docs/PRD.md) for scope and [docs/CHANGELOG.md](docs/CHANGELOG.md) for history.
+> Status: all 3 steps built (Deal Checker, Flip Log, Listing Generator). See [docs/PRD.md](docs/PRD.md) for scope and [docs/CHANGELOG.md](docs/CHANGELOG.md) for history.
 
 ---
 
@@ -89,6 +89,19 @@ Without Supabase, the Deal Checker still works: comps are cached in memory and s
 
 Automated tests cover the deal math and the dashboard metrics: `npm test`. Type check: `npm run typecheck`.
 
+## How to test step 3 (Listing Generator)
+
+| Test | What to do | What you should see |
+|---|---|---|
+| Open it | In the Log, open a flip marked **Bought** or **Listed** | A "Write the eBay listing" box with a suggested list price |
+| Price | Look at the green box | List price about 10% above the sold median (ends in .99) and the lowest offer worth taking. Tap **Use this as my list price** to fill the List price field, then **Save changes** |
+| Write it | Optionally add up to 4 of your own photos and a note (flaws, what's included), then tap **Write listing** | A title with a counter (max 80), condition, item specifics, a description, and a photo tip if something can't be confirmed |
+| Edit and copy | Edit any text, then tap **Copy title**, **Copy description** or **Copy everything** | Paste into the eBay app. FlipSeak never posts anything |
+| Kept | Leave and reopen the flip | The listing is still there (stored on that device). **Start over** writes a new one |
+| Bundle | Open a bundle flip | A menu to pick which piece to list |
+
+Each listing costs well under a cent (Haiku, no web search). Photos add a little.
+
 ---
 
 ## How it works
@@ -103,13 +116,14 @@ Verdict math runs in the browser (src/lib/calc.ts), so edits are instant and fre
 | Path | What it holds |
 |---|---|
 | `src/lib/calc.ts` | All deal math and verdict rules (unit tested) |
-| `src/lib/claude.ts` | The two Claude calls and their prompts |
+| `src/lib/claude.ts` | The three Claude calls (identify, comps, listing) and their prompts |
 | `src/lib/cache.ts` | 7-day comp cache (Supabase or memory) |
 | `src/proxy.ts` | Password gate for every page and API route |
 | `src/components/` | Deal Checker UI |
 | `src/app/settings/` | Fees, shipping and rules (synced through Supabase when configured) |
 | `src/lib/flips.ts` | Flip Log types, dashboard metrics, CSV export (unit tested) |
 | `src/app/log/`, `src/app/api/flips/` | Flip Log pages and API |
+| `src/lib/listing.ts`, `src/components/ListingWriter.tsx`, `src/app/api/listing/` | Listing Generator: price suggestion and title limit (unit tested), UI, API |
 | `supabase/schema.sql` | Database tables |
 
 **Costs:** the default model is Claude Haiku 5.5 ($0.10 / $0.50 per million input/output tokens). Web search costs $10 per 1,000 searches, capped at 4 per item. A new single-item check costs about $0.03 to $0.06, and cached repeats cost nothing. Set `CLAUDE_MODEL=claude-sonnet-5-5` if comps look weak, at roughly 10× the token cost.
