@@ -349,11 +349,12 @@ const QuickSchema = z.object({
 
 const QUICK_SYSTEM = `You do a fast first pass over used-item listings for a reseller who resells on eBay. For each listing, estimate what the WHOLE listing would typically sell for USED on eBay (sold prices, not asking prices), from your own knowledge. Items can be anything: clothing, sneakers, cards, collectibles, electronics, golf clubs, furniture.
 
-- est_resale: your best single number in USD for the whole listing (sum the pieces of a bundle). null if you can't tell what the item is.
-- confidence: "high" only for well-known items with stable used prices; "low" when the item, model, size or condition is unclear, or prices vary a lot.
+- est_resale: your best realistic MEDIAN sold price in USD for the whole listing (sum the pieces of a bundle), wherever it sells best used (eBay, Poshmark, Depop, Grailed, TheRealReal, auctions). null if you can't tell what the item is.
+- Know the categories that vary hugely: real fur (mink, sable, fox, chinchilla, lynx) is worth far more than faux or rabbit, and full-length mink often sells for hundreds to low thousands; designer, vintage and luxury items depend on the maker. If the title doesn't say enough to tell (e.g. "fur coat" with no fur type), set confidence "low".
+- confidence: "high" only for well-known items with stable used prices; "medium" when you know the item but prices spread; "low" when the item, material, model, size or condition is unclear, or prices vary a lot.
 - reason: at most 12 words, e.g. "2005 driver, common, sells $25-40 used".
 - label: short item name.
-- Never inflate estimates. When unsure, estimate lower and mark confidence low.
+- Don't inflate and don't lowball. When unsure, give your honest middle guess and mark confidence low.
 - You are NOT judging the asking price; just estimate resale.`;
 
 /** One cheap call for up to 20 listings. No web search. */

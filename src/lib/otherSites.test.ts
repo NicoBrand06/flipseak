@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import type Anthropic from "@anthropic-ai/sdk";
-import { fetchedPages, keepConfirmed } from "./otherSites";
+import { fetchedPages, keepConfirmed, otherStats } from "./otherSites";
 import { listingUrlKey, siteForListingUrl } from "./shop";
 
 describe("siteForListingUrl", () => {
@@ -35,11 +35,11 @@ describe("keepConfirmed", () => {
   it("keeps only opened, available, priced listings on chosen sites", () => {
     const out = keepConfirmed(
       [
-        { ...base, url: "https://www.depop.com/products/a-fur/?utm=1", price: 80, available: true, image_url: "https://img/x.jpg", shipping: 8 },
-        { ...base, url: "https://poshmark.com/listing/b-fur-1", price: 60, available: false }, // sold
-        { ...base, url: "https://www.depop.com/products/never-opened/", price: 20, available: true }, // not opened
-        { ...base, url: "https://www.mercari.com/us/item/m1/", price: null, available: true }, // no price
-        { ...base, url: "https://www.depop.com/products/a-fur/", price: 80, available: true }, // duplicate
+        { ...base, url: "https://www.depop.com/products/a-fur/?utm=1", price: 80, status: "for_sale" as const, image_url: "https://img/x.jpg", shipping: 8 },
+        { ...base, url: "https://poshmark.com/listing/b-fur-1", price: 60, status: "sold" as const }, // sold
+        { ...base, url: "https://www.depop.com/products/never-opened/", price: 20, status: "for_sale" as const }, // not opened
+        { ...base, url: "https://www.mercari.com/us/item/m1/", price: null, status: "for_sale" as const }, // no price
+        { ...base, url: "https://www.depop.com/products/a-fur/", price: 80, status: "for_sale" as const }, // duplicate
       ],
       opened,
       ["depop", "poshmark"],
@@ -51,13 +51,29 @@ describe("keepConfirmed", () => {
   it("drops sites that weren't ticked and prices over the max", () => {
     const out = keepConfirmed(
       [
-        { ...base, url: "https://www.mercari.com/us/item/m1/", price: 50, available: true },
-        { ...base, url: "https://www.depop.com/products/a-fur/", price: 500, available: true },
+        { ...base, url: "https://www.mercari.com/us/item/m1/", price: 50, status: "for_sale" as const },
+        { ...base, url: "https://www.depop.com/products/a-fur/", price: 500, status: "for_sale" as const },
       ],
       opened,
       ["depop"],
       200,
     );
     expect(out).toHaveLength(0);
+  });
+});
+
+describe("otherStats", () => {
+  it("counts shown, sold and unclear pages", () => {
+    const opened = fetchedPages([fetched("https://www.depop.com/products/a/"), fetched("https://www.depop.com/products/b/"), fetched("https://www.depop.com/products/c/")]);
+    const base = { title: "x", price: 10 };
+    const stats = otherStats(
+      [
+        { ...base, url: "https://www.depop.com/products/a/", status: "for_sale" },
+        { ...base, url: "https://www.depop.com/products/b/", status: "sold" },
+      ],
+      opened,
+      1,
+    );
+    expect(stats).toEqual({ opened: 3, for_sale: 1, sold: 1, unclear: 1 });
   });
 });

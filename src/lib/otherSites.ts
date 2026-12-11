@@ -16,14 +16,19 @@ const apiKey = process.env.ANTHROPIC_API_KEY?.trim().replace(/^["'“”‘’]+
 const client = new Anthropic(apiKey ? { apiKey } : {});
 
 /** Pages opened per search. Each one costs tokens, so keep it small. */
-const MAX_FETCHES = Number(process.env.OTHER_SITES_MAX_FETCHES || 10);
+const MAX_FETCHES = Number(process.env.OTHER_SITES_MAX_FETCHES || 15);
 
 const SYSTEM = `You find items FOR SALE RIGHT NOW on resale sites, for a deal-finding app.
 
 Steps:
 1. Use web_search to find individual listing pages for the query on the allowed sites. Only individual item pages count (for example depop.com/products/..., poshmark.com/listing/..., mercari.com/us/item/..., grailed.com/listings/..., etsy.com/listing/..., facebook.com/marketplace/item/...). Skip search pages, shop pages, closets and articles.
-2. Pick the most promising candidates (spread across the sites), and OPEN each one with web_fetch. You must open a page before you report it.
-3. From each opened page, read whether it is still for sale. Mark available=false if the page says sold, sold out, no longer available, reserved, pending, "this item has been removed", or the page did not load properly. If you can't tell, mark available=false.
+   Search each site separately (e.g. "fur coat site:depop.com") and try a second wording if a site gives few item pages. Aim for at least 3 candidates per site.
+2. OPEN each candidate with web_fetch, spread across the sites. You must open a page before you report it.
+3. From each opened page, set status:
+   - "for_sale": the page clearly shows it available to buy (buy/add to bag/make offer button, no sold marker).
+   - "sold": the page says sold, sold out, no longer available, reserved, pending, or removed.
+   - "unclear": the page didn't load properly, needed a login, or you can't tell.
+   Report EVERY page you opened, whatever its status.
 
 Rules:
 - Price = the current asking price shown on the opened page, in USD, number only. Not a "was" price.
@@ -31,22 +36,29 @@ Rules:
 - image_url = the main product photo URL if it appears in the page, else null. Never invent one.
 - Never report a URL you did not open. Never guess a price.
 - Finish with ONLY a JSON object, no other text:
-{"listings":[{"url":"...","title":"...","price":0,"shipping":null,"condition":null,"image_url":null,"location":null,"available":true}]}`;
+{"listings":[{"url":"...","title":"...","price":0,"shipping":null,"condition":null,"image_url":null,"location":null,"status":"for_sale"}]}`;
 
 const OutSchema = z.object({
   listings: z.array(
     z.object({
       url: z.string(),
       title: z.string(),
-      price: z.number().nullable(),
+      price: z.number().nullable().optional(),
       shipping: z.number().nullable().optional(),
       condition: z.string().nullable().optional(),
       image_url: z.string().nullable().optional(),
       location: z.string().nullable().optional(),
-      available: z.boolean(),
+      status: z.enum(["for_sale", "sold", "unclear"]).catch("unclear"),
     }),
   ),
 });
+
+export interface OtherStats {
+  opened: number; // listing pages FlipSeak opened
+  for_sale: number; // confirmed for sale and shown
+  sold: number; // dropped: sold, pending or removed
+  unclear: number; // dropped: didn't load, needed a login, or couldn't tell
+}
 
 export interface OtherListing extends Omit<ShopListing, "source"> {
   source: SearchSiteId;
@@ -89,8 +101,8 @@ export function keepConfirmed(
     const site = siteForListingUrl(r.url);
     const key = listingUrlKey(r.url);
     const checked = opened.get(key);
-    if (!site || !sites.includes(site) || !checked || !r.available || seen.has(key)) continue;
-    if (r.price === null || !Number.isFinite(r.price) || r.price <= 0) continue;
+    if (!site || !sites.includes(site) || !checked || r.status !== "for_sale" || seen.has(key)) continue;
+    if (typeof r.price !== "number" || !Number.isFinite(r.price) || r.price <= 0) continue;
     if (maxPrice && r.price > maxPrice) continue;
     seen.add(key);
     const shipping = typeof r.shipping === "number" && r.shipping >= 0 ? r.shipping : null;
@@ -115,28 +127,43 @@ export function keepConfirmed(
   return out;
 }
 
+/** What happened to every page that was opened, for the "checked N pages" line. */
+export function otherStats(raw: z.infer<typeof OutSchema>["listings"], opened: Map<string, string>, shown: number): OtherStats {
+  const seen = new Set<string>();
+  let sold = 0;
+  for (const r of raw) {
+    const key = listingUrlKey(r.url);
+    if (!opened.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    if (r.status === "sold") sold++;
+  }
+  const openedCount = Math.max(opened.size, seen.size);
+  return { opened: openedCount, for_sale: shown, sold, unclear: Math.max(0, openedCount - shown - sold) };
+}
+
 // Short cache so a repeat search (or a page refresh) doesn't pay again. Kept
 // short on purpose: listings sell.
 const CACHE_MS = 10 * 60 * 1000;
-const cache = new Map<string, { at: number; listings: OtherListing[] }>();
+const cache = new Map<string, { at: number; listings: OtherListing[]; stats: OtherStats }>();
 
 export async function searchOtherSites(opts: {
   q: string;
   sites: SearchSiteId[];
   maxPrice?: number;
   condition?: "any" | "used" | "new";
-}): Promise<{ listings: OtherListing[]; cost_usd: number; cached: boolean }> {
+}): Promise<{ listings: OtherListing[]; stats: OtherStats; cost_usd: number; cached: boolean }> {
   const sites = SEARCH_SITES.filter((s) => opts.sites.includes(s.id));
-  if (sites.length === 0) return { listings: [], cost_usd: 0, cached: false };
+  const none: OtherStats = { opened: 0, for_sale: 0, sold: 0, unclear: 0 };
+  if (sites.length === 0) return { listings: [], stats: none, cost_usd: 0, cached: false };
   const cacheKey = JSON.stringify([opts.q.toLowerCase(), sites.map((s) => s.id).sort(), opts.maxPrice, opts.condition]);
   const hit = cache.get(cacheKey);
-  if (hit && Date.now() - hit.at < CACHE_MS) return { listings: hit.listings, cost_usd: 0, cached: true };
+  if (hit && Date.now() - hit.at < CACHE_MS) return { listings: hit.listings, stats: hit.stats, cost_usd: 0, cached: true };
 
   const domains = sites.map((s) => s.domain);
   const tools: Anthropic.ToolUnion[] = [
-    { type: "web_search_20260318", name: "web_search", max_uses: Math.min(sites.length + 1, 6), allowed_domains: domains },
+    { type: "web_search_20260318", name: "web_search", max_uses: Math.min(sites.length * 2, 10), allowed_domains: domains },
     // use_cache: false so "still for sale" is read from the live page, not a cached copy.
-    { type: "web_fetch_20260318", name: "web_fetch", max_uses: MAX_FETCHES, allowed_domains: domains, max_content_tokens: 4000, use_cache: false },
+    { type: "web_fetch_20260318", name: "web_fetch", max_uses: MAX_FETCHES, allowed_domains: domains, max_content_tokens: 3000, use_cache: false },
   ];
   const ask = [
     `Query: ${opts.q}`,
@@ -166,14 +193,17 @@ export async function searchOtherSites(opts: {
     if (response.stop_reason !== "pause_turn") break;
     messages.push({ role: "assistant", content: response.content });
   }
-  if (!response || response.stop_reason === "refusal") return { listings: [], cost_usd: cost, cached: false };
+  if (!response || response.stop_reason === "refusal") return { listings: [], stats: none, cost_usd: cost, cached: false };
 
   const finalText = response.content
     .filter((b): b is Anthropic.TextBlock => b.type === "text")
     .map((b) => b.text)
     .join("");
   const parsed = OutSchema.safeParse(extractJson(finalText));
-  const listings = parsed.success ? keepConfirmed(parsed.data.listings, fetchedPages(blocks), opts.sites, opts.maxPrice) : [];
-  cache.set(cacheKey, { at: Date.now(), listings });
-  return { listings, cost_usd: cost, cached: false };
+  const opened = fetchedPages(blocks);
+  const raw = parsed.success ? parsed.data.listings : [];
+  const listings = keepConfirmed(raw, opened, opts.sites, opts.maxPrice);
+  const stats = otherStats(raw, opened, listings.length);
+  cache.set(cacheKey, { at: Date.now(), listings, stats });
+  return { listings, stats, cost_usd: cost, cached: false };
 }

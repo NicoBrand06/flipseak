@@ -7,7 +7,7 @@ import { canSpend } from "@/lib/scan";
 // 25 listings, no web search (about $0.001-0.003 per page).
 
 const Body = z.object({
-  listings: z.array(z.object({ title: z.string().min(1).max(300) })).min(1).max(100),
+  listings: z.array(z.object({ title: z.string().min(1).max(300), details: z.string().max(300).optional() })).min(1).max(100),
 });
 
 export async function POST(request: Request) {
@@ -18,7 +18,7 @@ export async function POST(request: Request) {
     return Response.json({ error: `Daily spending cap of $${settings.dailyBudget} reached. Raise it in Settings or try tomorrow.` }, { status: 429 });
 
   try {
-    const list = body.data.listings.map((l) => ({ title: l.title, price: null }));
+    const list = body.data.listings.map((l) => ({ title: l.title, description: l.details, price: null }));
     const batches: (typeof list)[] = [];
     for (let i = 0; i < list.length; i += 25) batches.push(list.slice(i, i + 25));
     const book = await priceBook();

@@ -236,3 +236,16 @@ What was built, and the decisions behind it, in order. Written for the FlipSeak 
 - **FB Marketplace stays mostly out of reach** because listings need a login. Muse remains the route for Marketplace.
 
 **Checks:** 39/39 unit tests (new: site URL matching, sold/unopened/duplicate/over-max filtering). End-to-end with a mock Claude: sold and never-opened listings dropped, eBay + Depop + Poshmark mixed in one grid, scored and sorted, no "Also on" buttons. Not yet run against real Claude.
+
+## 2026-12-11 — Shop cards after the first real multi-site search
+
+**Why:** Nico's first live search returned 3 Poshmark results; a $2,000 mink coat showed "−$1,935 profit" against a ~$90 guess, and the price labels weren't clear.
+
+**What changed**
+- Cards say **BUY $X** (what you pay, incl. known shipping) and **Resells ~$Y** (Reselling) or **Usually ~$Y** (Buying for me). Negative profit reads "$X loss"; in Buying for me, overpriced items say "$X over".
+- Low-confidence estimates get a grey **? unsure** tag instead of a % badge, never a DEAL, and sort after confident results. Tap Check for real sold comps.
+- Quick estimate prompt: median sold price wherever it sells best, explicit guidance that real fur (mink, sable, fox, chinchilla) is worth far more than faux or rabbit, "don't lowball" instead of "estimate lower". Condition and site are sent with each title.
+- Other-site search: up to 15 pages opened (was 10), each site searched separately with a second wording if thin, and every opened page reported as for sale / sold / unclear. A line under the results says e.g. "Opened 12 listings: 3 still for sale, 6 already sold, 3 wouldn't load".
+- Site label on the photo now reads "Poshmark · ✓ for sale 3m ago".
+
+**Checks:** 40/40 unit tests; end-to-end with mocks (unsure cards have no DEAL, losses labeled, stats line shown).

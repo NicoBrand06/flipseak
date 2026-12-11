@@ -63,6 +63,7 @@ Mistakes are expensive: overpaying wipes out profit, and hesitating loses the de
 ### 4.6 Shop page (added 2026-12-11, now the home screen)
 - One place to find deals: search live listings, ranked by how far under resale each is, filtered by the same rules (% under resale, minimum profit). One tap runs a full sold-comp check.
 - **Sources:** eBay through its official Browse API (instant). Depop, Poshmark, Mercari, Grailed, Etsy and FB Marketplace through AI web search (updated 2026-12-11 at Nico's request): Claude searches each ticked site, opens every candidate listing live, and only listings confirmed still for sale are shown, labeled with the site and "checked Xm ago". ~5–15¢ and 30–60s per search, counted toward the daily cap. FB results are rare (login wall); Muse covers Marketplace (4.5).
+- **Trust rules for cards:** "BUY" price is what you pay; "Resells/Usually" is the estimate. Unsure estimates show no score. Every non-eBay listing was opened and seen for sale, with the time shown.
 - **Not done, on purpose:** scraping other sites (against the project rule and their terms; breaks often).
 - **Honest limitation:** eBay-to-eBay flips have thinner margins than Marketplace finds. The best eBay deals are usually poorly titled listings, auctions ending with few bids, and local-pickup items.
 

@@ -65,7 +65,7 @@ function ago(iso: string | undefined, now: number): string | null {
   if (!iso) return null;
   const m = Math.floor((now - Date.parse(iso)) / 60_000);
   if (!Number.isFinite(m)) return null;
-  return m < 1 ? "checked just now" : m < 60 ? `checked ${m}m ago` : `checked ${Math.floor(m / 60)}h ago`;
+  return m < 1 ? "just now" : m < 60 ? `${m}m ago` : `${Math.floor(m / 60)}h ago`;
 }
 
 export function Shop() {
@@ -91,6 +91,7 @@ export function Shop() {
   const [listings, setListings] = useState<Listing[]>([]);
   const [estimates, setEstimates] = useState<Record<string, Estimate>>({});
   const [now, setNow] = useState(0);
+  const [otherStats, setOtherStats] = useState<{ opened: number; for_sale: number; sold: number; unclear: number } | null>(null);
   const loading = ebayState === "loading" && othersState !== "done";
   const otherSites = sites.filter((id) => id !== "ebay");
 
@@ -103,6 +104,7 @@ export function Shop() {
     setScoreError(null);
     setListings([]);
     setEstimates({});
+    setOtherStats(null);
     setSearched(query);
     const max = parseFloat(maxPrice) > 0 ? parseFloat(maxPrice) : undefined;
     const add = (items: Listing[]) => {
@@ -141,6 +143,7 @@ export function Shop() {
           const d = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(d.error || "Couldn't search the other sites.");
           setOthersState("done");
+          setOtherStats(d.stats ?? null);
           add(d.listings);
         })
         .catch((err) => {
@@ -156,7 +159,12 @@ export function Shop() {
       const res = await fetch("/api/shop/score", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ listings: items.map((l) => ({ title: l.title })) }),
+        body: JSON.stringify({
+          listings: items.map((l) => ({
+            title: l.title,
+            details: [l.condition && `Condition: ${l.condition}`, `Listed on ${SITE_NAME[l.source] ?? l.source}`].filter(Boolean).join(". "),
+          })),
+        }),
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || "Couldn't estimate resale.");
@@ -193,12 +201,15 @@ export function Shop() {
         : personal
           ? { ...priceScore(l.total, est.est_resale, settings), estProfit: 0 }
           : dealScore(l.total, est.est_resale, settings);
-      return { l, est, s };
+      // A low-confidence guess can be wildly off (a $2,000 mink "worth ~$90"), so
+      // it gets no score, no DEAL badge, and sorts after the confident ones.
+      const unsure = est?.confidence === "low";
+      return { l, est, s: unsure ? null : s, unsure };
     });
     const filtered = dealsOnly ? scored.filter((r) => r.s?.isDeal) : scored;
     // Once scores arrive, best deals first.
     return Object.keys(estimates).length
-      ? [...filtered].sort((a, b) => (b.s?.discountPct ?? -999) - (a.s?.discountPct ?? -999))
+      ? [...filtered].sort((a, b) => (b.s?.discountPct ?? (b.unsure ? -998 : -999)) - (a.s?.discountPct ?? (a.unsure ? -998 : -999)))
       : filtered;
   }, [listings, estimates, settings, dealsOnly, personal]);
   const dealCount = rows.filter((r) => r.s?.isDeal).length;
@@ -305,10 +316,17 @@ export function Shop() {
           {scoring > 0 ? " · estimating resale…" : Object.keys(estimates).length ? ` · ${dealCount} meet your rules` : ""}
         </p>
       )}
+      {otherStats && otherStats.opened > 0 && (
+        <p className="-mt-2 text-xs text-stone-500">
+          Opened {otherStats.opened} listings on other sites: {otherStats.for_sale} still for sale (shown)
+          {otherStats.sold > 0 && `, ${otherStats.sold} already sold`}
+          {otherStats.unclear > 0 && `, ${otherStats.unclear} wouldn't load or unclear`}. Only confirmed ones are shown.
+        </p>
+      )}
       {loading && listings.length === 0 && <p className="animate-pulse text-sm text-stone-500">Searching…</p>}
 
       <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-        {rows.map(({ l, est, s }) => {
+        {rows.map(({ l, est, s, unsure }) => {
           const left = l.format === "auction" ? timeLeft(l.ends_at) : null;
           const badgeTone = !s ? "" : s.isDeal ? "bg-emerald-600 text-white" : s.discountPct > 0 ? "bg-white/90 text-stone-800" : "bg-red-600 text-white";
           return (
@@ -331,12 +349,17 @@ export function Shop() {
                     {s.discountPct >= 0 ? `−${s.discountPct}%` : `+${-s.discountPct}%`}
                     {s.isDeal && (personal ? " GREAT" : " DEAL")}
                   </span>
+                ) : unsure ? (
+                  <span className="absolute left-1.5 top-1.5 rounded-md bg-white/90 px-1.5 py-0.5 text-xs font-bold text-stone-500 shadow" title="Not enough info to estimate. Tap Check for sold comps.">
+                    ? unsure
+                  </span>
                 ) : scoring ? (
                   <span className="absolute left-1.5 top-1.5 h-5 w-12 animate-pulse rounded-md bg-white/80" />
                 ) : null}
                 {l.source !== "ebay" && (
                   <span className="absolute bottom-1.5 left-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white">
                     {SITE_NAME[l.source] ?? l.source}
+                    {l.checked_at && ` · ✓ for sale ${ago(l.checked_at, now)}`}
                   </span>
                 )}
                 {l.format === "auction" && (
@@ -347,21 +370,29 @@ export function Shop() {
               </a>
               <div className="flex flex-col gap-0.5 px-2 py-1.5">
                 <div className="flex items-baseline justify-between gap-1">
-                  <span className="text-base font-bold leading-tight">{usd(l.total)}</span>
+                  <span className="text-base font-bold leading-tight" title="What you'd pay, including known shipping">
+                    <span className="mr-1 text-[10px] font-semibold uppercase text-stone-400">Buy</span>
+                    {usd(l.total)}
+                  </span>
                   {s && !personal && (
                     <span className={`text-xs font-semibold ${s.estProfit >= settings.minProfit ? "text-emerald-700" : s.estProfit >= 0 ? "text-stone-600" : "text-red-600"}`}>
-                      {s.estProfit >= 0 ? `+${usd(s.estProfit)}` : `−${usd(-s.estProfit)}`} profit
+                      {s.estProfit >= 0 ? `+${usd(s.estProfit)} profit` : `${usd(-s.estProfit)} loss`}
                     </span>
                   )}
-                  {s && personal && s.discountPct > 0 && est?.est_resale && (
-                    <span className="text-xs font-semibold text-emerald-700">save ~{usd(est.est_resale - l.total)}</span>
+                  {s && personal && (
+                    <span className={`text-xs font-semibold ${s.discountPct > 0 ? "text-emerald-700" : "text-red-600"}`}>
+                      {est?.est_resale && (s.discountPct > 0 ? `save ~${usd(est.est_resale - l.total)}` : `${usd(l.total - est.est_resale)} over`)}
+                    </span>
                   )}
                 </div>
                 <div className="flex items-center justify-between gap-1 text-[11px] text-stone-500">
                   <span className="truncate">
-                    {est?.est_resale ? `vs ~${usd(est.est_resale)}${est.confidence === "low" ? "?" : ""} · ` : ""}
+                    {est?.est_resale
+                      ? `${personal ? "Usually" : "Resells"} ~${usd(est.est_resale)}${unsure ? "?" : ""} · `
+                      : est
+                        ? "Value unknown · "
+                        : ""}
                     {l.shipping === null ? "+ship?" : l.shipping === 0 ? "free ship" : `incl. ${usd(l.shipping)} ship`}
-                    {l.checked_at && ` · ${ago(l.checked_at, now)}`}
                   </span>
                   <button onClick={() => checkDeal(l)} className="shrink-0 font-semibold text-emerald-700" title={personal ? "Compare sold prices" : "Check with sold comps"}>
                     {personal ? "Compare →" : "Check →"}
