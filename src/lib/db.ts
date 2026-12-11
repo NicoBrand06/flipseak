@@ -10,8 +10,9 @@ let client: SupabaseClient | null | undefined;
  */
 export function getDb(): SupabaseClient | null {
   if (client !== undefined) return client;
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  // Accept the URL with or without the "/rest/v1/" suffix the Supabase dashboard shows.
+  const url = process.env.SUPABASE_URL?.trim().replace(/\/rest\/v1\/?$/, "").replace(/\/$/, "");
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   client = url && key ? createClient(url, key, { auth: { persistSession: false } }) : null;
   return client;
 }
