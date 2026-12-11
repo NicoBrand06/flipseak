@@ -5,6 +5,7 @@ import { resizeImage, type ResizedImage } from "@/lib/image";
 import { useSettings } from "@/lib/settings";
 import type { Comp, Item } from "@/lib/types";
 import { ItemCard, type CompState } from "./ItemCard";
+import { SaveToLog } from "./SaveToLog";
 import { VerdictCard } from "./VerdictCard";
 
 interface Identified {
@@ -199,7 +200,17 @@ export function DealChecker() {
       {anyLoading ? (
         <div className="animate-pulse rounded-2xl bg-white p-6 text-center text-stone-500 shadow-sm">Finding sold comps…</div>
       ) : (
-        <VerdictCard result={result} message={shownMessage} onMessageChange={setMessage} />
+        <>
+          <VerdictCard result={result} message={shownMessage} onMessageChange={setMessage} />
+          {items.length > 0 && (
+            <SaveToLog
+              key={identified?.listing_summary}
+              items={items}
+              comps={Object.fromEntries(items.map((it) => [it.id, comps[it.id]?.comps ?? []]))}
+              result={result}
+            />
+          )}
+        </>
       )}
 
       {identified && (

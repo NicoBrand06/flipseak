@@ -9,9 +9,11 @@ Screenshot the listing, type the asking price, and FlipSeak:
 3. **Does the math**: estimated resale (median of comps), eBay fees, shipping, net profit, ROI and how far under resale the price is.
 4. **Gives a verdict**: **BUY**, **NEGOTIATE** (with a target offer and a message you can copy), or **PASS**.
 
+5. **Logs your flips** (watching → bought → listed → sold, or passed) and tracks total profit, ROI, days to sell, and **estimate accuracy**: how close FlipSeak's resale estimates were to what things actually sold for.
+
 It never logs into or scrapes Facebook, and it never sends a message for you.
 
-> Status: step 1 of 3 (Deal Checker). Flip Log and Listing Generator are next. See [docs/PRD.md](docs/PRD.md) for scope and [docs/CHANGELOG.md](docs/CHANGELOG.md) for history.
+> Status: steps 1–2 of 3 done (Deal Checker, Flip Log). Listing Generator is next. See [docs/PRD.md](docs/PRD.md) for scope and [docs/CHANGELOG.md](docs/CHANGELOG.md) for history.
 
 ---
 
@@ -23,7 +25,7 @@ It never logs into or scrapes Facebook, and it never sends a message for you.
   1. Sign up at [console.anthropic.com](https://console.anthropic.com)
   2. Billing → add credits ($5 is plenty to start)
   3. API Keys → Create key, then copy it
-- *(Optional for step 1)* A free [Supabase](https://supabase.com) project, so the comp cache survives restarts. It's required once the Flip Log lands.
+- A free [Supabase](https://supabase.com) project, for the Flip Log, settings sync between phone and laptop, and the comp cache. The Deal Checker works without it.
 
 ### 2. Install
 ```bash
@@ -42,13 +44,13 @@ Open http://localhost:3000.
 
 **Try it on your phone:** while your laptop is on the same Wi-Fi, run `npm run dev -- -H 0.0.0.0`. Then open `http://<your-laptop-ip>:3000` on your phone (on a Mac, `ipconfig getifaddr en0` shows the IP).
 
-### 4. (Optional) Supabase
-1. Create a project at supabase.com.
-2. SQL Editor → paste [supabase/schema.sql](supabase/schema.sql) → Run.
+### 4. Supabase (needed for the Flip Log)
+1. Create a project at supabase.com. Under Data access, leave all three switches **on** (Data API, grant access to new tables, RLS).
+2. SQL Editor → New query → paste **all** of [supabase/schema.sql](supabase/schema.sql) → Run. It's safe to run again after updates.
 3. Project Settings → API: copy the **Project URL** into `SUPABASE_URL` and the **service_role** key into `SUPABASE_SERVICE_ROLE_KEY`.
 4. Restart `npm run dev`.
 
-Without Supabase, comps are cached in memory, and the cache clears when the server restarts.
+Without Supabase, the Deal Checker still works: comps are cached in memory and settings stay in this browser. The Flip Log page will show setup steps.
 
 ### 5. Deploy to Vercel
 1. Push the repo to GitHub, then go to [vercel.com/new](https://vercel.com/new) and import it.
@@ -71,7 +73,21 @@ Without Supabase, comps are cached in memory, and the cache clears when the serv
 | Cache | Check the same item twice | Second time shows "cached" and is instant (no API cost) |
 | Settings | Change min profit to $100, or "% under resale" to 50 | Verdicts get stricter |
 
-Automated tests cover the deal math: `npm test`. Type check: `npm run typecheck`.
+## How to test step 2 (Flip Log)
+
+| Test | What to do | What you should see |
+|---|---|---|
+| Save a check | After a verdict, tap **Watching**, **I bought it** (enter what you paid) or **Passed** | "Saved to your Flip Log ✓" and a link to open it |
+| Log list | Tap **Log** in the top bar | Your flips, newest first, with status pills and filter chips |
+| Mark sold | Open a bought flip → tap **Sold** → enter sale price, tap "Use $X from your fee settings", enter shipping → **Save changes** | Profit, days to sell and "vs estimate" appear |
+| Dashboard | Go back to the Log | Total profit, average ROI, average days to sell, money in unsold stock, and **Estimate accuracy** (after the first sale) |
+| CSV | Tap **Export CSV** | A spreadsheet with every flip, including net profit, days to sell and estimate error % |
+| Settings sync | Change a setting on your laptop, then open Settings on your phone | Same values (needs Supabase) |
+| Delete | Open a flip → **Delete** → **Tap again to delete** | It's gone from the log |
+
+**How estimate accuracy is calculated:** for each sold flip, error = (sale price − estimated resale) ÷ estimated resale. Accuracy = 100% − the average size of that error. The dashboard also shows the share of sales within ±15% of the estimate, and whether estimates tend to run high or low.
+
+Automated tests cover the deal math and the dashboard metrics: `npm test`. Type check: `npm run typecheck`.
 
 ---
 
@@ -91,7 +107,10 @@ Verdict math runs in the browser (src/lib/calc.ts), so edits are instant and fre
 | `src/lib/cache.ts` | 7-day comp cache (Supabase or memory) |
 | `src/proxy.ts` | Password gate for every page and API route |
 | `src/components/` | Deal Checker UI |
-| `src/app/settings/` | Fees, shipping and rules (saved on this device) |
+| `src/app/settings/` | Fees, shipping and rules (synced through Supabase when configured) |
+| `src/lib/flips.ts` | Flip Log types, dashboard metrics, CSV export (unit tested) |
+| `src/app/log/`, `src/app/api/flips/` | Flip Log pages and API |
+| `supabase/schema.sql` | Database tables |
 
 **Costs:** the default model is Claude Haiku 5.5 ($0.10 / $0.50 per million input/output tokens). Web search costs $10 per 1,000 searches, capped at 4 per item. A new single-item check costs about $0.03 to $0.06, and cached repeats cost nothing. Set `CLAUDE_MODEL=claude-sonnet-5-5` if comps look weak, at roughly 10× the token cost.
 

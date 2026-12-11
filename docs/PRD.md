@@ -112,4 +112,5 @@ Mistakes are expensive: overpaying wipes out profit, and hesitating loses the de
 - Price trend per model and "sell now vs hold" advice.
 - Learning from my own sales: weight comps by how accurate they were for past flips.
 - Per-category fee rates (eBay charges different % for sneakers, cards, etc.).
+- Per-piece sale tracking for bundles (sell the parts separately, attribute buy cost).
 - Photo tips in the listing generator (which angles are missing).

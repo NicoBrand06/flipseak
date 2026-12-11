@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 
 const LINKS = [
   { href: "/", label: "Check" },
+  { href: "/log", label: "Log" },
   { href: "/settings", label: "Settings" },
 ];
 
@@ -21,7 +22,7 @@ export function Nav() {
             <Link
               key={l.href}
               href={l.href}
-              className={`rounded-full px-3 py-1.5 font-medium ${path === l.href ? "bg-emerald-600 text-white" : "text-stone-600 hover:bg-stone-100"}`}
+              className={`rounded-full px-3 py-1.5 font-medium ${(l.href === "/" ? path === "/" : path.startsWith(l.href)) ? "bg-emerald-600 text-white" : "text-stone-600 hover:bg-stone-100"}`}
             >
               {l.label}
             </Link>

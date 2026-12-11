@@ -78,3 +78,22 @@ What was built, and the decisions behind it, in order. Written for the FlipSeak 
 - The PRD scope is updated: "categories beyond golf" moved from out-of-scope to in-scope. Per-category eBay fee rates were added as a future idea, since fees differ by category and v1 uses one fee setting.
 
 **Known limitation:** one fee % applies to everything. eBay's rates for sneakers over $150 and for trading cards differ from its general rate, so the estimate can be off by a few percent for those.
+
+## 2026-12-11 — Step 2: Flip Log
+
+**Built**
+- **Save from the Deal Checker:** Watching, I bought it (asks what you paid; defaults to the target offer), or Passed. Each save stores a snapshot of the check (items, comps, asking price, verdict, estimated resale, max buy), so later accuracy is measured against what FlipSeak *said at the time*.
+- **Log page:** dashboard plus a list filterable by status. **Flip page:** status buttons, bought / listed / sold fields (prefilled dates; one-tap fee estimate from your settings), notes, delete (two taps, no pop-up).
+- **Dashboard:** total profit, average ROI, average days to sell (bought → sold), money tied up in unsold stock, and **estimate accuracy**: 100% − mean |sale − estimate| ÷ estimate. It also shows the % of sales within ±15% and the bias (whether estimates run high or low).
+- **CSV export** of every flip, with computed profit, days to sell and estimate error. Cells are escaped, and text starting with `=`, `+` or `@` is neutralized so pasted listing text can't run as a spreadsheet formula.
+- **Settings sync** through Supabase (one row), so phone and laptop match. localStorage is still used as a fast local copy.
+- `supabase/schema.sql`: `flips`, `app_settings` and `comp_cache` tables, RLS on, explicit grants to `service_role`. Safe to run more than once.
+- 5 new unit tests for metrics and CSV (14 total).
+
+**Decisions**
+- **Save passes too.** Passed deals cost nothing to log, and later they let you check whether you passed on things that were actually good.
+- **Accuracy is measured on the item's sale price vs the estimated resale median**, not on profit, so fees and shipping noise don't blur whether the *pricing* was right.
+- **Bias shown separately from accuracy.** "Estimates run high by 4%" is more useful than the accuracy number alone, because it tells you which way to adjust.
+- **Bundles are logged as one flip** (one buy price), labelled "Bundle (N): …". Per-piece sale tracking within a bundle is a future idea.
+
+**Verified:** the API and UI were run end to end against a local Postgres + PostgREST stack (Supabase's API layer), covering create, update to sold, validation rejections, list, CSV, settings sync and delete, plus browser screenshots on a phone-sized screen. Not yet run against Nico's real Supabase project.

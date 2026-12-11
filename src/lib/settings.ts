@@ -37,8 +37,30 @@ export function saveSettings(s: Settings) {
 }
 
 // ---- React hook: reads settings from localStorage without hydration mismatch ----
+// localStorage is a fast local copy. When Supabase is configured the server copy
+// wins on page load, so phone and laptop share the same settings.
 const listeners = new Set<() => void>();
+let pulled = false;
+
+function pullFromServer() {
+  if (pulled) return;
+  pulled = true;
+  fetch("/api/settings")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d: { settings: Partial<Settings> | null } | null) => {
+      if (!d?.settings) return;
+      const merged = { ...DEFAULT_SETTINGS, ...d.settings, shipping: { ...DEFAULT_SETTINGS.shipping, ...(d.settings.shipping ?? {}) } };
+      const next = JSON.stringify(merged);
+      if (window.localStorage.getItem(KEY) !== next) {
+        window.localStorage.setItem(KEY, next);
+        listeners.forEach((l) => l());
+      }
+    })
+    .catch(() => {});
+}
+
 function subscribe(cb: () => void) {
+  pullFromServer();
   listeners.add(cb);
   window.addEventListener("storage", cb);
   return () => {
@@ -57,6 +79,7 @@ export function useSettings(): [Settings, (s: Settings) => void] {
   const set = (s: Settings) => {
     saveSettings(s);
     listeners.forEach((l) => l());
+    fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(s) }).catch(() => {});
   };
   return [settings, set];
 }
