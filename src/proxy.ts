@@ -17,7 +17,12 @@ export async function proxy(request: NextRequest) {
   }
 
   const password = process.env.APP_PASSWORD;
-  if (!password) return NextResponse.next();
+  if (!password) {
+    // Open only for local dev. On Vercel, fail closed so a missing password
+    // never exposes the app (and your API credits) to the internet.
+    if (process.env.VERCEL) return new NextResponse("Set APP_PASSWORD in Vercel → Settings → Environment Variables, then redeploy.", { status: 503 });
+    return NextResponse.next();
+  }
 
   const cookie = request.cookies.get(AUTH_COOKIE)?.value;
   if (cookie && cookie === (await authToken(password))) return NextResponse.next();
