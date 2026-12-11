@@ -1,0 +1,115 @@
+# FlipSeak — Product Requirements (v1)
+
+_Owner: Nico · Status: Draft v1 · Last updated: 2026-12-10_
+
+## 1. Problem
+
+Flipping used golf clubs from Facebook Marketplace can be profitable, but deciding whether a listing is a deal is slow and error-prone. To check one listing today I have to:
+
+1. Work out exactly what the item is (model, year, loft, shaft, flex, handedness) from blurry photos and vague seller text.
+2. Search eBay **sold** listings (not asking prices) for comparable items, and filter out mismatches.
+3. Do mental math for platform fees, shipping and my profit.
+4. Decide fast, because good listings go in minutes, usually while I'm on my phone.
+
+Mistakes are expensive: overpaying wipes out profit, and hesitating loses the deal. I also have no record of how accurate my estimates were, so I can't tell if I'm getting better.
+
+## 2. Target user
+
+**Primary:** me, a student reseller flipping golf equipment part-time, browsing Marketplace on my phone, with a small budget and low tolerance for tool costs.
+
+**Later (not v1):** other small-scale resellers in niche categories (golf, bikes, camera gear, sneakers).
+
+## 3. Goals
+
+- Turn "is this a deal?" from ~10 minutes of research into under 60 seconds on a phone.
+- Base every decision on verifiable **sold** comps, with links.
+- Keep a log of every flip so I can measure real profit and how accurate the estimates were.
+- Keep running costs to a few cents per check.
+
+## 4. v1 scope
+
+### 4.1 Deal Checker (core)
+- **Input:** one or more listing screenshots and/or pasted listing text, plus the asking price.
+- **Identify:** Claude (vision) extracts each item: brand, model, year (if knowable), club type, loft, shaft, flex, handedness, visible condition. Each field has a confidence level, and uncertain fields are **flagged, never guessed**.
+- **Bundles:** a listing can contain several items (e.g. driver + 3-wood + putter). Each item is identified and priced on its own. Bundles are often under-priced because sellers price the lot, not the parts, so they're a key deal source.
+- **Comps:** Claude with web search finds recent **sold** prices (eBay sold listings first, then SidelineSwap and others), from the last 90 days. Each comp shows title, price, date, source and a link.
+- **Manual override:** I can remove bad comps and add my own (price + optional link). All numbers recalculate instantly.
+- **Math (per item, then totalled):**
+  - Estimated resale = median of included comps
+  - Selling fees = resale × fee % + flat fee per sale
+  - Shipping = default for the item's category (editable per deal)
+  - Net proceeds = resale − fees − shipping
+  - Net profit = total net proceeds − buy price
+  - ROI = net profit ÷ buy price
+  - Return multiple = total net proceeds ÷ buy price
+- **Verdict:**
+  - **BUY** if, at the asking price, net profit ≥ min profit (default $40) **and** return multiple ≥ min multiple (default 2.0×).
+  - **NEGOTIATE** if the highest offer that still meets both rules is below asking but ≥ 70% of asking (configurable). Show the target offer and a short, friendly offer message to copy.
+  - **PASS** otherwise, with the reason (e.g. "would need to pay $45 or less; asking is $120").
+- The app **never sends anything**. The offer message is copy-only.
+- Confidence warning on the verdict when there are fewer than 3 comps or key fields are flagged.
+
+### 4.2 Flip Log
+- Save any checked deal (item details, comps, estimate, verdict, asking price).
+- Statuses: watching → bought → listed → sold, or passed.
+- On "bought": record actual buy price and date. On "sold": record actual sale price, fees, shipping and date.
+- **Dashboard:** total profit, average ROI, average days to sell (bought → sold), and **estimate accuracy**.
+- Export all flips to CSV.
+
+### 4.3 Listing Generator (after 4.1 and 4.2 work)
+- From my item photos and the stored item details: an eBay-style title (≤ 80 characters), a description, and a suggested list price (based on the comps).
+
+### 4.4 Settings (all editable, nothing hard-coded)
+- Selling fee % and flat fee per sale (defaults are placeholders I should check against eBay's current rates).
+- Default shipping cost by category: **club** (any single club, including drivers/woods with the head removed), **putter**, **iron set**, **full set/bag**.
+- Min net profit ($), min return multiple (×), minimum offer as % of asking.
+
+## 5. Out of scope for v1 (and why)
+
+| Out of scope | Why |
+|---|---|
+| Scraping Facebook, logging into any site, auto-messaging sellers | Against Facebook's terms, risks my account, and a human should approve every offer. Input is my screenshots and pasted text only. |
+| Selling platforms other than eBay | eBay is where I sell; one fee model keeps the math simple. Fee fields are generic, so adding more is easy later. |
+| Categories beyond golf | Golf is the niche I know, so I can judge whether the AI is right. Prompts and shipping categories are written to be extendable. |
+| Auto-listing to eBay through its API | Needs eBay developer approval and OAuth; copy-paste is fine at my volume. |
+| Multi-user accounts | It's a personal tool. One password protects the API budget. |
+| Storing screenshots | Saves storage cost and complexity; only the extracted details are kept. |
+| Price history charts and alerts | Nice to have; doesn't change the buy/pass decision for v1. |
+
+## 6. Success metrics
+
+| Metric | Definition | v1 target |
+|---|---|---|
+| **Estimate accuracy (north star)** | For sold flips: 1 − \|actual sale price − estimated resale\| ÷ estimated resale, averaged. Also shown: median absolute % error and % of flips within ±15%. | ≥ 85% average accuracy after 10 sold flips |
+| Time to verdict | Upload to verdict on phone | < 60 seconds |
+| Cost per check | Claude API spend per new deal check (cached repeats ≈ $0) | < $0.10 |
+| Realised profit | Sum of net profit on sold flips | Tracked, no target |
+| Average ROI | Mean of net profit ÷ buy price on sold flips | ≥ 100% (matches the 2× rule) |
+| Days to sell | Mean days from bought to sold | Tracked; flags slow categories |
+| Override rate | % of checks where I remove or add a comp | Falling over time = comps getting better |
+
+## 7. Key product decisions and assumptions
+
+- **"2× return" means net proceeds ≥ 2 × buy price** (my money doubles after fees and shipping). Configurable.
+- **Median, not mean**, for resale estimate, so one odd sale doesn't skew it.
+- **Sold prices only.** Asking prices overstate value; the model is told to reject them, and each comp must have a link so I can check.
+- **Cheap model first.** Claude Haiku 5.5 for identifying items, finding comps and writing text; the model is a setting, so I can switch to Sonnet if comps are poor. Comp searches are cached for 7 days per item.
+- **Supabase (Postgres) over SQLite,** because Vercel doesn't keep files between requests and I want the same log on phone and laptop.
+
+## 8. Risks
+
+| Risk | Mitigation |
+|---|---|
+| AI misidentifies a club (e.g. wrong model year) | Per-field confidence, flags, editable fields; comps re-run after edits. |
+| Web search returns asking prices or wrong variants | Prompt requires sold status + link; I can remove comps; override rate tracked. |
+| Platform fees change | Fees live in settings, never in code. |
+| API costs creep up | Haiku by default, cache, max searches per check, password gate. |
+
+## 9. Future ideas
+
+- **AI scouting agent:** a scheduled agent (or me via a Google Sheet) collects candidate listings into a sheet; FlipSeak checks each row and marks deals, so I only look at the good ones.
+- Multiple selling platforms (SidelineSwap, Mercari, local resale) with per-platform fees and a "best place to sell" suggestion.
+- Price trend per model and "sell now vs hold" advice.
+- Learning from my own sales: weight comps by how accurate they were for past flips.
+- Other categories (bikes, camera lenses, sneakers).
+- Photo tips in the listing generator (which angles are missing).

@@ -1,0 +1,208 @@
+"use client";
+import { useState } from "react";
+import type { ItemEstimate } from "@/lib/calc";
+import { usd } from "@/lib/format";
+import { CATEGORIES, CATEGORY_LABELS, type Comp, type Item } from "@/lib/types";
+
+export interface CompState {
+  status: "idle" | "loading" | "done" | "error";
+  comps: Comp[];
+  cached?: boolean;
+  notes?: string | null;
+  error?: string;
+}
+
+const SPEC_FIELDS: (keyof Item)[] = ["brand", "model", "year", "club_type", "loft", "shaft", "flex", "handedness", "condition"];
+const FIELD_LABEL: Partial<Record<keyof Item, string>> = { club_type: "Type" };
+
+export function ItemCard(props: {
+  item: Item;
+  comps: CompState;
+  estimate: ItemEstimate;
+  shippingOverride: number | undefined;
+  onItemChange: (item: Item) => void;
+  onCompsChange: (comps: Comp[]) => void;
+  onShippingChange: (n: number | undefined) => void;
+  onResearch: () => void;
+  onRemove: () => void;
+}) {
+  const { item, comps, estimate } = props;
+  const [editing, setEditing] = useState(false);
+  const [manualPrice, setManualPrice] = useState("");
+  const [manualUrl, setManualUrl] = useState("");
+
+  const toggle = (id: string) => props.onCompsChange(comps.comps.map((c) => (c.id === id ? { ...c, included: !c.included } : c)));
+  const remove = (id: string) => props.onCompsChange(comps.comps.filter((c) => c.id !== id));
+  const addManual = () => {
+    const price = parseFloat(manualPrice);
+    if (!Number.isFinite(price) || price <= 0) return;
+    props.onCompsChange([
+      ...comps.comps,
+      {
+        id: crypto.randomUUID(),
+        title: "Manual comp",
+        price,
+        sold_date: null,
+        source: "manual",
+        url: manualUrl.trim() || null,
+        match: "manual",
+        verified_link: false,
+        included: true,
+      },
+    ]);
+    setManualPrice("");
+    setManualUrl("");
+  };
+
+  return (
+    <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h3 className="font-semibold leading-tight">{item.label}</h3>
+          <p className="text-xs text-stone-500">{CATEGORY_LABELS[item.category]}</p>
+        </div>
+        <div className="text-right">
+          <div className="text-lg font-bold">{usd(estimate.resale)}</div>
+          <div className="text-xs text-stone-500">est. resale</div>
+        </div>
+      </div>
+
+      {/* Specs, with uncertain fields flagged */}
+      <div className="flex flex-wrap gap-1.5 text-xs">
+        {SPEC_FIELDS.filter((f) => item[f]).map((f) => {
+          const unsure = item.uncertain_fields.includes(f);
+          return (
+            <span key={f} className={`rounded-full px-2 py-0.5 ${unsure ? "bg-amber-100 text-amber-900" : "bg-stone-100 text-stone-700"}`}>
+              {unsure && "? "}
+              <span className="capitalize text-stone-500">{FIELD_LABEL[f] ?? f}:</span> {String(item[f])}
+            </span>
+          );
+        })}
+      </div>
+      {item.notes && <p className="text-xs text-stone-600">{item.notes}</p>}
+
+      <button onClick={() => setEditing(!editing)} className="text-sm font-medium text-emerald-700">
+        {editing ? "Done editing" : "Wrong? Edit item"}
+      </button>
+      {editing && (
+        <div className="space-y-2 rounded-lg bg-stone-50 p-3">
+          <TextField label="Name" value={item.label} onChange={(v) => props.onItemChange({ ...item, label: v })} />
+          <TextField label="eBay search" value={item.search_query} onChange={(v) => props.onItemChange({ ...item, search_query: v })} />
+          <label className="block text-sm">
+            <span className="text-stone-600">Category (sets default shipping)</span>
+            <select
+              value={item.category}
+              onChange={(e) => props.onItemChange({ ...item, category: e.target.value as Item["category"] })}
+              className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2 py-2"
+            >
+              {CATEGORIES.map((c) => (
+                <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>
+              ))}
+            </select>
+          </label>
+          <div className="flex gap-2">
+            <button onClick={props.onResearch} className="flex-1 rounded-lg bg-emerald-600 py-2 text-sm font-semibold text-white">
+              Search comps again
+            </button>
+            <button onClick={props.onRemove} className="rounded-lg border border-red-200 px-3 py-2 text-sm text-red-600">
+              Remove item
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Comps */}
+      <div>
+        <div className="mb-1 flex items-center justify-between text-sm">
+          <span className="font-medium">Sold comps</span>
+          {comps.cached && <span className="text-xs text-stone-400">cached</span>}
+        </div>
+        {comps.status === "loading" && <p className="animate-pulse text-sm text-stone-500">Searching sold listings…</p>}
+        {comps.status === "error" && (
+          <p className="text-sm text-red-600">
+            {comps.error} <button onClick={props.onResearch} className="underline">Retry</button>
+          </p>
+        )}
+        {comps.status === "done" && comps.comps.length === 0 && (
+          <p className="text-sm text-stone-500">No sold comps found. {comps.notes} Add your own below.</p>
+        )}
+        <ul className="divide-y divide-stone-100">
+          {comps.comps.map((c) => (
+            <li key={c.id} className={`flex items-start gap-2 py-2 text-sm ${c.included ? "" : "opacity-45"}`}>
+              <input type="checkbox" checked={c.included} onChange={() => toggle(c.id)} className="mt-1 h-5 w-5 accent-emerald-600" />
+              <div className="min-w-0 flex-1">
+                <div className="line-clamp-2">
+                  {c.url ? (
+                    <a href={c.url} target="_blank" rel="noreferrer" className="text-emerald-800 underline decoration-stone-300">
+                      {c.title}
+                    </a>
+                  ) : (
+                    c.title
+                  )}
+                </div>
+                <div className="text-xs text-stone-500">
+                  {c.source}
+                  {c.sold_date && ` · sold ${c.sold_date}`} · {c.match}
+                  {c.url && !c.verified_link && c.source !== "manual" && <span className="text-amber-700"> · link not in search results, check it</span>}
+                </div>
+              </div>
+              <div className="font-semibold">{usd(c.price)}</div>
+              <button onClick={() => remove(c.id)} aria-label="Remove comp" className="px-1 text-stone-400">✕</button>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-2 flex gap-2">
+          <input
+            inputMode="decimal"
+            placeholder="$ sold"
+            value={manualPrice}
+            onChange={(e) => setManualPrice(e.target.value)}
+            className="w-24 rounded-lg border border-stone-300 px-2 py-1.5"
+          />
+          <input
+            placeholder="link (optional)"
+            value={manualUrl}
+            onChange={(e) => setManualUrl(e.target.value)}
+            className="min-w-0 flex-1 rounded-lg border border-stone-300 px-2 py-1.5"
+          />
+          <button onClick={addManual} className="rounded-lg bg-stone-800 px-3 text-sm font-medium text-white">
+            Add
+          </button>
+        </div>
+      </div>
+
+      {/* Per-item costs */}
+      <div className="grid grid-cols-3 gap-2 rounded-lg bg-stone-50 p-2 text-center text-xs">
+        <div>
+          <div className="font-semibold">{usd(estimate.fees, 2)}</div>
+          <div className="text-stone-500">fees</div>
+        </div>
+        <label>
+          <input
+            inputMode="decimal"
+            value={props.shippingOverride ?? estimate.shipping}
+            onChange={(e) => {
+              const n = parseFloat(e.target.value);
+              props.onShippingChange(Number.isFinite(n) ? n : undefined);
+            }}
+            className="w-full rounded border border-stone-200 bg-white text-center font-semibold"
+          />
+          <div className="text-stone-500">shipping $</div>
+        </label>
+        <div>
+          <div className="font-semibold">{usd(estimate.netProceeds, 2)}</div>
+          <div className="text-stone-500">money back</div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function TextField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="block text-sm">
+      <span className="text-stone-600">{label}</span>
+      <input value={value} onChange={(e) => onChange(e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2 py-2" />
+    </label>
+  );
+}

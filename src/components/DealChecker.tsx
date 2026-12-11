@@ -1,0 +1,247 @@
+"use client";
+import { useMemo, useRef, useState } from "react";
+import { estimateItem, evaluateDeal, offerMessage } from "@/lib/calc";
+import { resizeImage, type ResizedImage } from "@/lib/image";
+import { useSettings } from "@/lib/settings";
+import type { Comp, Item } from "@/lib/types";
+import { ItemCard, type CompState } from "./ItemCard";
+import { VerdictCard } from "./VerdictCard";
+
+interface Identified {
+  is_bundle: boolean;
+  listing_summary: string;
+  warnings: string[];
+  items: Item[];
+}
+
+async function postJson<T>(url: string, body: unknown): Promise<T> {
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data as T;
+}
+
+export function DealChecker() {
+  const [settings] = useSettings();
+
+  // Input
+  const [images, setImages] = useState<ResizedImage[]>([]);
+  const [text, setText] = useState("");
+  const [asking, setAsking] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  // Results
+  const [phase, setPhase] = useState<"input" | "identifying" | "results">("input");
+  const [error, setError] = useState<string | null>(null);
+  const [identified, setIdentified] = useState<Identified | null>(null);
+  const [items, setItems] = useState<Item[]>([]);
+  const [comps, setComps] = useState<Record<string, CompState>>({});
+  const [shipping, setShipping] = useState<Record<string, number | undefined>>({});
+  const [message, setMessage] = useState<string | null>(null);
+
+  async function addFiles(files: FileList | null) {
+    if (!files) return;
+    const room = 4 - images.length;
+    const picked = Array.from(files).slice(0, room);
+    try {
+      const resized = await Promise.all(picked.map((f) => resizeImage(f)));
+      setImages((prev) => [...prev, ...resized]);
+    } catch {
+      setError("Couldn't read that image. Try a PNG or JPEG screenshot.");
+    }
+  }
+
+  async function loadComps(item: Item, refresh = false) {
+    setComps((prev) => ({ ...prev, [item.id]: { ...(prev[item.id] ?? { comps: [] }), status: "loading", error: undefined } }));
+    try {
+      const data = await postJson<{ comps: Comp[]; cached: boolean; notes: string | null }>("/api/comps", { item, refresh });
+      setComps((prev) => ({ ...prev, [item.id]: { status: "done", comps: data.comps, cached: data.cached, notes: data.notes } }));
+    } catch (e) {
+      setComps((prev) => ({ ...prev, [item.id]: { status: "error", comps: prev[item.id]?.comps ?? [], error: (e as Error).message } }));
+    }
+  }
+
+  async function check() {
+    setError(null);
+    if (!(parseFloat(asking) > 0)) return setError("Enter the asking price.");
+    if (images.length === 0 && !text.trim()) return setError("Add a screenshot or paste the listing text.");
+    setPhase("identifying");
+    try {
+      const data = await postJson<Identified>("/api/identify", {
+        images: images.map(({ media_type, data }) => ({ media_type, data })),
+        text,
+      });
+      if (data.items.length === 0) {
+        setPhase("input");
+        return setError("Couldn't find any golf items in that listing.");
+      }
+      setIdentified(data);
+      setItems(data.items);
+      setComps({});
+      setShipping({});
+      setMessage(null);
+      setPhase("results");
+      // Look up comps for every item in parallel.
+      data.items.forEach((it) => loadComps(it));
+    } catch (e) {
+      setPhase("input");
+      setError((e as Error).message);
+    }
+  }
+
+  function reset() {
+    setPhase("input");
+    setImages([]);
+    setText("");
+    setAsking("");
+    setIdentified(null);
+    setItems([]);
+    setComps({});
+    setError(null);
+    window.scrollTo({ top: 0 });
+  }
+
+  const askingNum = parseFloat(asking) || 0;
+  const estimates = useMemo(
+    () => items.map((it) => estimateItem(it, comps[it.id]?.comps ?? [], settings, shipping[it.id])),
+    [items, comps, settings, shipping],
+  );
+  const result = useMemo(() => evaluateDeal(items, estimates, askingNum, settings), [items, estimates, askingNum, settings]);
+  const anyLoading = items.some((it) => comps[it.id]?.status === "loading");
+
+  // Keep the offer message in sync with the target offer unless the user edited it.
+  const autoMessage = result.targetOffer !== null ? offerMessage(items, result.targetOffer) : null;
+  const shownMessage = message ?? autoMessage;
+
+  if (phase !== "results") {
+    return (
+      <div className="space-y-4">
+        <div>
+          <h1 className="text-2xl font-bold">Check a deal</h1>
+          <p className="text-sm text-stone-600">Screenshot the Marketplace listing, add the price, and get a verdict from real sold prices.</p>
+        </div>
+
+        <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+          <div className="grid grid-cols-4 gap-2">
+            {images.map((img, i) => (
+              <div key={i} className="relative aspect-[3/4] overflow-hidden rounded-lg bg-stone-100">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={img.preview} alt={`Screenshot ${i + 1}`} className="h-full w-full object-cover" />
+                <button
+                  onClick={() => setImages(images.filter((_, j) => j !== i))}
+                  className="absolute right-1 top-1 rounded-full bg-black/60 px-1.5 text-xs text-white"
+                  aria-label="Remove screenshot"
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+            {images.length < 4 && (
+              <button
+                onClick={() => fileInput.current?.click()}
+                className="flex aspect-[3/4] flex-col items-center justify-center rounded-lg border-2 border-dashed border-stone-300 text-stone-500"
+              >
+                <span className="text-2xl">+</span>
+                <span className="text-xs">Screenshot</span>
+              </button>
+            )}
+          </div>
+          <input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={(e) => addFiles(e.target.files)} />
+
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={4}
+            placeholder="…and/or paste the listing title and description"
+            className="w-full rounded-lg border border-stone-300 p-3"
+          />
+
+          <label className="flex items-center gap-2 rounded-lg border border-stone-300 px-3 py-2 focus-within:border-emerald-500">
+            <span className="text-stone-500">Asking $</span>
+            <input
+              inputMode="decimal"
+              value={asking}
+              onChange={(e) => setAsking(e.target.value.replace(/[^0-9.]/g, ""))}
+              placeholder="120"
+              className="w-full bg-transparent text-lg font-semibold outline-none"
+            />
+          </label>
+        </section>
+
+        {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+
+        <button
+          onClick={check}
+          disabled={phase === "identifying"}
+          className="w-full rounded-xl bg-emerald-600 py-4 text-lg font-bold text-white shadow-sm disabled:opacity-60"
+        >
+          {phase === "identifying" ? "Identifying…" : "Check this deal"}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <button onClick={reset} className="text-sm font-medium text-emerald-700">← New check</button>
+        <label className="flex items-center gap-1 text-sm">
+          Asking $
+          <input
+            inputMode="decimal"
+            value={asking}
+            onChange={(e) => setAsking(e.target.value.replace(/[^0-9.]/g, ""))}
+            className="w-20 rounded border border-stone-300 px-2 py-1 font-semibold"
+          />
+        </label>
+      </div>
+
+      {anyLoading ? (
+        <div className="animate-pulse rounded-2xl bg-white p-6 text-center text-stone-500 shadow-sm">Finding sold comps…</div>
+      ) : (
+        <VerdictCard result={result} message={shownMessage} onMessageChange={setMessage} />
+      )}
+
+      {identified && (
+        <div className="space-y-1 text-sm text-stone-600">
+          <p>
+            {identified.is_bundle && <span className="mr-1 rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-semibold text-emerald-800">BUNDLE · {items.length} items</span>}
+            {identified.listing_summary}
+          </p>
+          {identified.warnings.map((w) => (
+            <p key={w} className="text-amber-700">⚠ {w}</p>
+          ))}
+        </div>
+      )}
+
+      {items.map((item, i) => (
+        <ItemCard
+          key={item.id}
+          item={item}
+          comps={comps[item.id] ?? { status: "idle", comps: [] }}
+          estimate={estimates[i]}
+          shippingOverride={shipping[item.id]}
+          onItemChange={(updated) => setItems(items.map((it) => (it.id === updated.id ? updated : it)))}
+          onCompsChange={(list) => setComps({ ...comps, [item.id]: { ...comps[item.id], status: "done", comps: list } })}
+          onShippingChange={(n) => setShipping({ ...shipping, [item.id]: n })}
+          onResearch={() => loadComps(item, true)}
+          onRemove={() => setItems(items.filter((it) => it.id !== item.id))}
+        />
+      ))}
+
+      <button
+        onClick={() => {
+          const it: Item = {
+            id: crypto.randomUUID(), label: "New item", category: "club", brand: null, model: null, year: null, club_type: null,
+            loft: null, shaft: null, flex: null, handedness: null, condition: null, uncertain_fields: [], notes: null, search_query: "",
+          };
+          setItems([...items, it]);
+          setComps({ ...comps, [it.id]: { status: "done", comps: [] } });
+        }}
+        className="w-full rounded-xl border-2 border-dashed border-stone-300 py-3 text-sm font-medium text-stone-600"
+      >
+        + Add an item the AI missed
+      </button>
+    </div>
+  );
+}

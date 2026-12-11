@@ -1,36 +1,97 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# FlipSeak
 
-## Getting Started
+FlipSeak tells you, in under a minute, whether a used golf club on Facebook Marketplace is worth buying to resell.
 
-First, run the development server:
+Screenshot the listing, type the asking price, and FlipSeak:
 
+1. **Identifies** every item in the listing with Claude's vision (brand, model, loft, shaft, flex, handedness, condition). Bundles get split into parts. Anything it isn't sure about gets flagged instead of guessed.
+2. **Finds recent sold prices** (eBay sold listings first) with Claude's web search. Every comp links to its source so you can check it.
+3. **Does the math**: estimated resale (median of comps), eBay fees, shipping, net profit, ROI and return multiple.
+4. **Gives a verdict**: **BUY**, **NEGOTIATE** (with a target offer and a message you can copy), or **PASS**.
+
+It never logs into or scrapes Facebook, and it never sends a message for you.
+
+> Status: step 1 of 3 (Deal Checker). Flip Log and Listing Generator are next. See [docs/PRD.md](docs/PRD.md) for scope and [docs/CHANGELOG.md](docs/CHANGELOG.md) for history.
+
+---
+
+## Setup (about 10 minutes)
+
+### 1. What you need
+- [Node.js](https://nodejs.org) 22 or newer (`node -v` to check)
+- An **Anthropic API key**. This is separate from a Claude.ai subscription:
+  1. Sign up at [console.anthropic.com](https://console.anthropic.com)
+  2. Billing → add credits ($5 is plenty to start)
+  3. API Keys → Create key, then copy it
+- *(Optional for step 1)* A free [Supabase](https://supabase.com) project, so the comp cache survives restarts. It's required once the Flip Log lands.
+
+### 2. Install
+```bash
+git clone https://github.com/NicoBrand06/flipseak.git
+cd flipseak
+npm install
+cp .env.example .env.local
+```
+Open `.env.local` and paste your key after `ANTHROPIC_API_KEY=`. Set `APP_PASSWORD` too if you'll deploy. Never commit `.env.local` (git already ignores it).
+
+### 3. Run
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```
+Open http://localhost:3000.
+
+**Try it on your phone:** while your laptop is on the same Wi-Fi, run `npm run dev -- -H 0.0.0.0`. Then open `http://<your-laptop-ip>:3000` on your phone (on a Mac, `ipconfig getifaddr en0` shows the IP).
+
+### 4. (Optional) Supabase
+1. Create a project at supabase.com.
+2. SQL Editor → paste [supabase/schema.sql](supabase/schema.sql) → Run.
+3. Project Settings → API: copy the **Project URL** into `SUPABASE_URL` and the **service_role** key into `SUPABASE_SERVICE_ROLE_KEY`.
+4. Restart `npm run dev`.
+
+Without Supabase, comps are cached in memory, and the cache clears when the server restarts.
+
+### 5. Deploy to Vercel
+1. Push the repo to GitHub, then go to [vercel.com/new](https://vercel.com/new) and import it.
+2. Under Environment Variables, add `ANTHROPIC_API_KEY`, `APP_PASSWORD`, and (if used) `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+3. Deploy. Open the URL on your phone, sign in, then use Share → Add to Home Screen.
+
+---
+
+## How to test step 1 (Deal Checker)
+
+| Test | What to do | What you should see |
+|---|---|---|
+| Single club | Screenshot any driver listing; enter its price | One item card, 3 to 8 sold comps with eBay links, a verdict |
+| Bundle | A listing with 2+ clubs | "BUNDLE · N items" and one card per club |
+| Text only | Paste a listing description, no screenshot | Same flow |
+| Uncertain specs | A blurry photo | Yellow "?" chips and a warning on the verdict |
+| Override comps | Untick a comp, or add your own price | Resale and verdict update instantly |
+| Negotiate | Raise the asking price until the verdict flips | NEGOTIATE with a target offer and a Copy button |
+| Cache | Check the same club twice | Second time shows "cached" and is instant (no API cost) |
+| Settings | Change min profit to $100 | Verdicts get stricter |
+
+Automated tests cover the deal math: `npm test`. Type check: `npm run typecheck`.
+
+---
+
+## How it works
+
+```
+Phone browser ──▶ /api/identify ──▶ Claude (vision, structured output) ──▶ items
+             └──▶ /api/comps    ──▶ cache hit? ──▶ return
+                                    └─▶ Claude + web_search ──▶ sold comps ──▶ cache 7 days
+Verdict math runs in the browser (src/lib/calc.ts), so edits are instant and free.
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+| Path | What it holds |
+|---|---|
+| `src/lib/calc.ts` | All deal math and verdict rules (unit tested) |
+| `src/lib/claude.ts` | The two Claude calls and their prompts |
+| `src/lib/cache.ts` | 7-day comp cache (Supabase or memory) |
+| `src/proxy.ts` | Password gate for every page and API route |
+| `src/components/` | Deal Checker UI |
+| `src/app/settings/` | Fees, shipping and rules (saved on this device) |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+**Costs:** the default model is Claude Haiku 5.5 ($0.10 / $0.50 per million input/output tokens). Web search costs $10 per 1,000 searches, capped at 4 per item. A new single-club check costs about $0.03 to $0.06, and cached repeats cost nothing. Set `CLAUDE_MODEL=claude-sonnet-5-5` if comps look weak, at roughly 10× the token cost.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+**Fees and shipping** are placeholders. Check eBay's current fees and set your own numbers on the Settings screen.
