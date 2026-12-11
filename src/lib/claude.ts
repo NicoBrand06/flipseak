@@ -6,7 +6,9 @@ import { SIZES, type Comp, type Item } from "./types";
 
 // The API key is read from the ANTHROPIC_API_KEY environment variable by the SDK.
 // It is never in code and never sent to the browser.
-const client = new Anthropic();
+// Tolerate stray spaces or quotes (TextEdit's smart quotes too) around the key.
+const apiKey = process.env.ANTHROPIC_API_KEY?.trim().replace(/^["'\u201c\u201d\u2018\u2019]+|["'\u201c\u201d\u2018\u2019]+$/g, "");
+const client = new Anthropic(apiKey ? { apiKey } : {});
 
 /** Cheap, fast model by default. Override with CLAUDE_MODEL if comps look weak. */
 export const MODEL = process.env.CLAUDE_MODEL || "claude-haiku-5-5";
