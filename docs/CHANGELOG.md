@@ -119,3 +119,15 @@ What was built, and the decisions behind it, in order. Written for the FlipSeak 
 - **No web search.** Comps were already found at check time, which keeps each listing under a cent.
 
 **Verified:** unit tests, type check, lint and production build pass. The flow was run in a phone-sized browser with the API mocked: price suggestion, writing, editing, copy everything, "use as list price", reload keeps the listing, and switching bundle pieces. The real Claude call was not run here (no API key in the build environment).
+
+## 2026-12-11 — Comp search fixes after Nico's TaylorMade r7 test
+
+**Problem:** comps came back thin for a TaylorMade r7 Draw set (driver, 3-wood, rescue), even though older clubs like these sell all the time on eBay.
+
+**Likely cause:** web search sees what search engines index, and eBay's sold-listings pages mostly aren't indexed. Specific queries (loft, flex) then find almost nothing, and the model gave up instead of broadening.
+
+**Changes**
+- **"See eBay sold ↗" button on every item.** It opens eBay's own sold-listings search for that item on your phone, so you can check real sales in a few seconds and add them as manual comps. *Decision: the user opens eBay themselves; FlipSeak still never scrapes or logs into any site.*
+- **The comp search now broadens step by step:** drop minor specs, then brand + model + type, then other phrasings. Ended eBay item pages with a sale price count as comps.
+- **Last-resort price guides** (PGA Value Guide, 2nd Swing / GlobalGolf used prices, card price guides) are allowed, marked "loose" so they start unticked and don't move the estimate unless you tick them.
+- Search cap raised from 4 to 5 per item (about 1 cent more per new item).

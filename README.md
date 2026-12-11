@@ -126,6 +126,6 @@ Verdict math runs in the browser (src/lib/calc.ts), so edits are instant and fre
 | `src/lib/listing.ts`, `src/components/ListingWriter.tsx`, `src/app/api/listing/` | Listing Generator: price suggestion and title limit (unit tested), UI, API |
 | `supabase/schema.sql` | Database tables |
 
-**Costs:** the default model is Claude Haiku 5.5 ($0.10 / $0.50 per million input/output tokens). Web search costs $10 per 1,000 searches, capped at 4 per item. A new single-item check costs about $0.03 to $0.06, and cached repeats cost nothing. Set `CLAUDE_MODEL=claude-sonnet-5-5` if comps look weak, at roughly 10× the token cost.
+**Costs:** the default model is Claude Haiku 5.5 ($0.10 / $0.50 per million input/output tokens). Web search costs $10 per 1,000 searches, capped at 5 per item. A new single-item check costs about $0.03 to $0.06, and cached repeats cost nothing. Set `CLAUDE_MODEL=claude-sonnet-5-5` if comps look weak, at roughly 10× the token cost.
 
 **Fees and shipping** are placeholders. Check eBay's current fees and set your own numbers on the Settings screen.

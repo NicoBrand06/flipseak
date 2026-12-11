@@ -123,7 +123,17 @@ export function ItemCard(props: {
       <div>
         <div className="mb-1 flex items-center justify-between text-sm">
           <span className="font-medium">Sold comps</span>
-          {comps.cached && <span className="text-xs text-stone-400">cached</span>}
+          <span className="flex items-center gap-2">
+            {comps.cached && <span className="text-xs text-stone-400">cached</span>}
+            <a
+              href={ebaySoldUrl(item.search_query)}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-700"
+            >
+              See eBay sold ↗
+            </a>
+          </span>
         </div>
         <p className="mb-1 text-xs text-stone-500">
           Real sales of this item. Ticked ones set the resale estimate (the middle price). Untick any that aren&apos;t a fair match, like new-in-wrapper vs used.
@@ -135,7 +145,7 @@ export function ItemCard(props: {
           </p>
         )}
         {comps.status === "done" && comps.comps.length === 0 && (
-          <p className="text-sm text-stone-500">No sold comps found. Add your own below, or edit the eBay search and search again.</p>
+          <p className="text-sm text-stone-500">No sold comps found. Tap &ldquo;See eBay sold&rdquo; to check yourself and add prices below, or edit the eBay search and search again.</p>
         )}
         {comps.status === "done" && comps.notes && (
           <details className="text-xs text-stone-500">
@@ -222,4 +232,9 @@ function TextField({ label, value, onChange }: { label: string; value: string; o
       <input value={value} onChange={(e) => onChange(e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2 py-2" />
     </label>
   );
+}
+
+/** eBay's own sold-listings search. Opened by the user on their phone, not scraped. */
+function ebaySoldUrl(query: string) {
+  return `https://www.ebay.com/sch/i.html?_nkw=${encodeURIComponent(query)}&LH_Sold=1&LH_Complete=1`;
 }

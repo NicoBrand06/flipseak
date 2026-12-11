@@ -13,7 +13,7 @@ const client = new Anthropic(apiKey ? { apiKey } : {});
 /** Cheap, fast model by default. Override with CLAUDE_MODEL if comps look weak. */
 export const MODEL = process.env.CLAUDE_MODEL || "claude-haiku-5-5";
 /** Upper bound on web searches per comp lookup (each search is billed). */
-const MAX_SEARCHES = Number(process.env.MAX_SEARCHES_PER_ITEM || 4);
+const MAX_SEARCHES = Number(process.env.MAX_SEARCHES_PER_ITEM || 5);
 
 export class ClaudeError extends Error {}
 
@@ -146,6 +146,9 @@ Rules:
   - "close": same item with a different size/color/grade/spec, OR sold 90 days to 6 months ago.
   - "loose": a similar variant or year, OR sold new/sealed/NWT when the item being priced is used (or the reverse), OR sold more than 6 months ago.
 - Prefer returning an older or different-condition sale marked "close"/"loose" over returning nothing. The user decides what to include.
+- If the first search finds little, broaden step by step instead of giving up: drop minor specs (loft, flex, color, size) from the query, then search just brand + model + item type, then try "<model> sold" or "<model> price" phrasing. Older and common items (e.g. a 2005 driver, a used hoodie) have many cheap sales; they are rarely truly missing.
+- eBay item pages (ebay.com/itm/...) that show the item sold or ended with a winning price count as sold comps.
+- Only as a last resort, if no real sales are found, you may return used-price guides (e.g. PGA Value Guide, 2nd Swing or GlobalGolf used prices, card price guides) with source set to the site name and match "loose", and say so in notes.
 - price is the item price in USD WITHOUT shipping.
 - url must be a real link you saw in the search results for that sale or for the page listing those sales. Use null if you don't have one. Never invent URLs.
 - Aim for 3 to 8 comps. If you truly find none, return an empty list.
