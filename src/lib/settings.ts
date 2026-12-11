@@ -8,9 +8,9 @@ import type { Settings } from "./types";
 export const DEFAULT_SETTINGS: Settings = {
   feePct: 13.6,
   flatFee: 0.4,
-  shipping: { club: 20, putter: 20, iron_set: 40, full_set: 70, other: 20 },
+  shipping: { small: 6, medium: 12, large: 20, xlarge: 45, local: 0 },
   minProfit: 40,
-  minDiscountPct: 40,
+  minDiscountPct: 35,
   minOfferPct: 70,
 };
 

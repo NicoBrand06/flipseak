@@ -1,10 +1,10 @@
 # FlipSeak
 
-FlipSeak tells you, in under a minute, whether a used golf club on Facebook Marketplace is worth buying to resell.
+FlipSeak tells you, in under a minute, whether something on Facebook Marketplace (clothes, sneakers, collectibles, cards, golf gear, electronics, anything) is worth buying to resell.
 
 Screenshot the listing, type the asking price, and FlipSeak:
 
-1. **Identifies** every item in the listing with Claude's vision (brand, model, loft, shaft, flex, handedness, condition). Bundles get split into parts. Anything it isn't sure about gets flagged instead of guessed.
+1. **Identifies** every item in the listing with Claude's vision: brand, model, the specs that matter for that kind of item (size, style code, card grade, loft…), and condition. Bundles get split into parts. Anything it isn't sure about gets flagged instead of guessed.
 2. **Finds recent sold prices** (eBay sold listings first) with Claude's web search. Every comp links to its source so you can check it.
 3. **Does the math**: estimated resale (median of comps), eBay fees, shipping, net profit, ROI and how far under resale the price is.
 4. **Gives a verdict**: **BUY**, **NEGOTIATE** (with a target offer and a message you can copy), or **PASS**.
@@ -61,14 +61,15 @@ Without Supabase, comps are cached in memory, and the cache clears when the serv
 
 | Test | What to do | What you should see |
 |---|---|---|
-| Single club | Screenshot any driver listing; enter its price | One item card, 3 to 8 sold comps with eBay links, a verdict |
-| Bundle | A listing with 2+ clubs | "BUNDLE · N items" and one card per club |
+| Single item | Screenshot any listing (a jacket, sneakers, a driver); enter its price | One item card with the right specs (e.g. size for clothes), 3 to 8 sold comps with links, a verdict |
+| Different categories | Try clothing, a trading card, and a golf club | Specs change per category; shipping box size is sensible (mailer for clothes, large box for a club) |
+| Bundle | A listing with 2+ items | "BUNDLE · N items" and one card per item |
 | Text only | Paste a listing description, no screenshot | Same flow |
 | Uncertain specs | A blurry photo | Yellow "?" chips and a warning on the verdict |
 | Override comps | Untick a comp, or add your own price | Resale and verdict update instantly |
 | Negotiate | Raise the asking price until the verdict flips | NEGOTIATE with a target offer and a Copy button |
-| Cache | Check the same club twice | Second time shows "cached" and is instant (no API cost) |
-| Settings | Change min profit to $100 | Verdicts get stricter |
+| Cache | Check the same item twice | Second time shows "cached" and is instant (no API cost) |
+| Settings | Change min profit to $100, or "% under resale" to 50 | Verdicts get stricter |
 
 Automated tests cover the deal math: `npm test`. Type check: `npm run typecheck`.
 
@@ -92,6 +93,6 @@ Verdict math runs in the browser (src/lib/calc.ts), so edits are instant and fre
 | `src/components/` | Deal Checker UI |
 | `src/app/settings/` | Fees, shipping and rules (saved on this device) |
 
-**Costs:** the default model is Claude Haiku 5.5 ($0.10 / $0.50 per million input/output tokens). Web search costs $10 per 1,000 searches, capped at 4 per item. A new single-club check costs about $0.03 to $0.06, and cached repeats cost nothing. Set `CLAUDE_MODEL=claude-sonnet-5-5` if comps look weak, at roughly 10× the token cost.
+**Costs:** the default model is Claude Haiku 5.5 ($0.10 / $0.50 per million input/output tokens). Web search costs $10 per 1,000 searches, capped at 4 per item. A new single-item check costs about $0.03 to $0.06, and cached repeats cost nothing. Set `CLAUDE_MODEL=claude-sonnet-5-5` if comps look weak, at roughly 10× the token cost.
 
 **Fees and shipping** are placeholders. Check eBay's current fees and set your own numbers on the Settings screen.

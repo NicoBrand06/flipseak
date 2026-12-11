@@ -3,11 +3,11 @@ import { estimateItem, evaluateDeal, maxBuyPrice, median, offerMessage } from ".
 import { DEFAULT_SETTINGS } from "./settings";
 import type { Comp, Item, Settings } from "./types";
 
-const S: Settings = { ...DEFAULT_SETTINGS, feePct: 10, flatFee: 0, shipping: { ...DEFAULT_SETTINGS.shipping, club: 20, putter: 20 } };
+const S: Settings = { ...DEFAULT_SETTINGS, feePct: 10, flatFee: 0, minDiscountPct: 40, shipping: { ...DEFAULT_SETTINGS.shipping, large: 20 } };
 
 const item = (id: string, over: Partial<Item> = {}): Item => ({
-  id, label: `Club ${id}`, category: "club", brand: null, model: null, year: null, club_type: null,
-  loft: null, shaft: null, flex: null, handedness: null, condition: null, uncertain_fields: [], notes: null,
+  id, label: `Club ${id}`, item_type: "golf club", size_tier: "large", brand: null, model: null, year: null,
+  attributes: [], condition: null, uncertain_fields: [], notes: null,
   search_query: "q", ...over,
 });
 const comp = (price: number, included = true): Comp => ({
@@ -74,7 +74,7 @@ describe("evaluateDeal", () => {
   });
 
   it("sums bundle parts", () => {
-    const b = item("b", { category: "putter" });
+    const b = item("b", { size_tier: "large" });
     const estB = estimateItem(b, [comp(100)], S); // 100 - 10 - 20 = 70
     const r = evaluateDeal([a, b], [est, estB], 100, S); // resale 310, net 239, max min(199, 186) = 186
     expect(r.netProceeds).toBe(239);

@@ -73,7 +73,7 @@ export function DealChecker() {
       });
       if (data.items.length === 0) {
         setPhase("input");
-        return setError("Couldn't find any golf items in that listing.");
+        return setError("Couldn't find any items to price in that listing.");
       }
       setIdentified(data);
       setItems(data.items);
@@ -118,7 +118,7 @@ export function DealChecker() {
       <div className="space-y-4">
         <div>
           <h1 className="text-2xl font-bold">Check a deal</h1>
-          <p className="text-sm text-stone-600">Screenshot the Marketplace listing, add the price, and get a verdict from real sold prices.</p>
+          <p className="text-sm text-stone-600">Screenshot any Marketplace listing (clothes, sneakers, cards, golf, anything), add the price, and get a verdict from real sold prices.</p>
         </div>
 
         <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
@@ -232,8 +232,8 @@ export function DealChecker() {
       <button
         onClick={() => {
           const it: Item = {
-            id: crypto.randomUUID(), label: "New item", category: "club", brand: null, model: null, year: null, club_type: null,
-            loft: null, shaft: null, flex: null, handedness: null, condition: null, uncertain_fields: [], notes: null, search_query: "",
+            id: crypto.randomUUID(), label: "New item", item_type: "item", size_tier: "medium", brand: null, model: null, year: null,
+            attributes: [], condition: null, uncertain_fields: [], notes: null, search_query: "",
           };
           setItems([...items, it]);
           setComps({ ...comps, [it.id]: { status: "done", comps: [] } });

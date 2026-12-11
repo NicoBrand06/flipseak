@@ -2,7 +2,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
-import { CATEGORIES, type Comp, type Item } from "./types";
+import { SIZES, type Comp, type Item } from "./types";
 
 // The API key is read from the ANTHROPIC_API_KEY environment variable by the SDK.
 // It is never in code and never sent to the browser.
@@ -41,15 +41,12 @@ const IdentifySchema = z.object({
   items: z.array(
     z.object({
       label: z.string(),
-      category: z.enum(CATEGORIES),
+      item_type: z.string(),
+      size_tier: z.enum(SIZES),
       brand: z.string().nullable(),
       model: z.string().nullable(),
       year: z.string().nullable(),
-      club_type: z.string().nullable(),
-      loft: z.string().nullable(),
-      shaft: z.string().nullable(),
-      flex: z.string().nullable(),
-      handedness: z.string().nullable(),
+      attributes: z.array(z.object({ name: z.string(), value: z.string() })),
       condition: z.string().nullable(),
       uncertain_fields: z.array(z.string()),
       notes: z.string().nullable(),
@@ -59,17 +56,26 @@ const IdentifySchema = z.object({
 });
 export type IdentifyResult = Omit<z.infer<typeof IdentifySchema>, "items"> & { items: Item[] };
 
-const IDENTIFY_SYSTEM = `You identify used golf equipment from Facebook Marketplace listings (screenshots and/or pasted text) so a reseller can price it.
+const IDENTIFY_SYSTEM = `You identify used items from Facebook Marketplace listings (screenshots and/or pasted text) so a reseller can look up what they sell for. Items can be anything: clothing, sneakers, collectibles, trading cards, toys, electronics, sporting goods, tools, home goods.
 
 Rules:
-- List EVERY separate sellable item. A bundle ("driver + 3 wood + putter", "full set") becomes one item per piece that would normally sell on its own. An iron set (e.g. 5-PW) is ONE item with category "iron_set". A complete bag set with mixed clubs sold as a unit can be "full_set" only if splitting it is unrealistic; otherwise split it.
-- Category: "club" for any single club (driver, wood, hybrid, single iron, wedge), "putter", "iron_set", "full_set", or "other" (bags, rangefinders, etc.).
-- Fill brand, model, year, club_type, loft, shaft (brand/model), flex, handedness, and visible condition ONLY from what you can actually see or read. Use null when unknown.
-- Never guess. If a value is an inference (e.g. year from cosmetics, flex from shaft color, handedness from photo angle), still fill it but add the field name to uncertain_fields. Fields that are null are NOT listed in uncertain_fields.
-- condition: short, e.g. "good - light sky marks on crown, face grooves fine". Note headcover included if visible.
-- label: short name a reseller would say, e.g. "TaylorMade Stealth 2 Driver 10.5° Stiff RH".
-- search_query: what to type into eBay to find sold comps for THIS exact item: brand, model, club type, key spec (loft or set makeup), flex, handedness. No condition words. Example: "TaylorMade Stealth 2 driver 10.5 stiff right hand".
-- warnings: anything the buyer should check in person (possible counterfeit, cracked face, missing head, mismatched set, left-handed, etc.).
+- List EVERY separate sellable item. A bundle or lot ("3 jackets", "driver + putter", "box of Pokémon cards") becomes one item per piece that would normally sell on its own. Keep something as ONE item when it normally sells as a unit (an iron set, a matching suit, a sealed booster box, a LEGO set) or when the pieces are too cheap to sell separately (a bag of mixed bulk cards: one item, describe the lot).
+- item_type: plain words, e.g. "golf driver", "fleece jacket", "graded trading card", "sneakers", "video game console".
+- size_tier is the shipping box: "small" (fits in a mailer bag: most clothes, cards, small accessories), "medium" (shoe box: sneakers, toys, small electronics), "large" (long or big box: a single golf club, boots, a game console with box), "xlarge" (oversized: iron set, golf bag, big appliances), "local" (too big to ship: furniture, gym equipment).
+- brand, model, year: only from what you can actually see or read. Use null when unknown.
+- attributes: the specs that change the price for THIS kind of item, as name/value pairs. Examples:
+  - Clothing: Size, Gender/fit, Color, Material, Style code.
+  - Sneakers: Size (US), Colorway, Style code (SKU).
+  - Trading cards: Set, Card number, Year, Grade & grader (PSA 9), Parallel/variant.
+  - Collectibles/toys: Edition, Series, Complete/in box, Year.
+  - Electronics: Storage, Model number, Carrier/unlocked, Accessories included.
+  - Golf clubs: Club type, Loft, Shaft, Flex, Handedness.
+  Leave out attributes you cannot see. Don't add filler.
+- Never guess. If a value is an inference (e.g. size from how it looks, year from style, authenticity), still fill it but add its name (the field or attribute name exactly) to uncertain_fields.
+- condition: short and specific, e.g. "good, light pilling on cuffs", "NWT", "box damaged, card near mint", "light sky marks on crown".
+- label: short name a reseller would say, e.g. "Patagonia Better Sweater 1/4 Zip, Men's M, Navy" or "TaylorMade Stealth 2 Driver 10.5° Stiff RH".
+- search_query: what to type into eBay to find sold sales of THIS exact item: brand, model/name, and the specs that matter (size, style code, set and card number, grade, loft...). No condition words. Example: "Nike Dunk Low Panda DD1391-100 size 10".
+- warnings: anything the buyer should check in person: counterfeit risk (common for sneakers, designer goods, cards), missing pieces, damage, wrong size, stolen-goods red flags.
 - Ignore the asking price; another step handles pricing.`;
 
 export interface ImageInput {
@@ -128,16 +134,16 @@ const CompsSchema = z.object({
   notes: z.string().nullable().optional(),
 });
 
-const COMPS_SYSTEM = `You find recent SOLD prices for used golf equipment so a reseller can estimate resale value.
+const COMPS_SYSTEM = `You find recent SOLD prices for used items so a reseller can estimate resale value. Items can be anything: clothing, sneakers, collectibles, cards, electronics, sporting goods, home goods.
 
 Rules:
-- Only use SOLD / completed sales: eBay sold or completed listings, SidelineSwap sold items, 2nd Swing / GlobalGolf used price history if it states a sale. NEVER use active asking prices, "buy it now" prices of unsold listings, or new retail prices.
-- Prefer sales from the last 90 days. If you find fewer than 3 of those, widen to the last 12 months rather than returning nothing. Rare or premium models (L.A.B. Golf, Scotty Cameron limited runs, etc.) sell less often, so older sales are expected.
-- Match the item as exactly as you can: same model, club type, and loft/set makeup. Mark match:
-  - "exact": same model and specs, sold in the last 90 days, used condition.
-  - "close": same model but a different loft/flex/shaft/length, OR sold 90 days to 6 months ago.
-  - "loose": similar variant or model year, OR sold new/unused when the item being priced is used, OR sold more than 6 months ago.
-- Prefer returning an older or new-condition sale marked "close"/"loose" over returning nothing. The user decides what to include.
+- Only use SOLD / completed sales. Start with eBay sold or completed listings. Good extra sources, by category: sneakers and streetwear: StockX or GOAT last-sale prices; clothing: Poshmark, Grailed or Depop sold items; trading cards: 130point or PSA auction prices realized; golf: SidelineSwap sold. NEVER use active asking prices, unsold "buy it now" listings, or new retail prices.
+- Prefer sales from the last 90 days. If you find fewer than 3 of those, widen to the last 12 months rather than returning nothing. Rare or premium items sell less often, so older sales are expected.
+- Match the item as exactly as you can. The details that matter depend on the item: size for clothes and shoes, set/number/grade for cards, edition and completeness for collectibles, storage/model for electronics, loft/flex for golf clubs. Mark match:
+  - "exact": same item and key specs, sold in the last 90 days, similar condition.
+  - "close": same item with a different size/color/grade/spec, OR sold 90 days to 6 months ago.
+  - "loose": a similar variant or year, OR sold new/sealed/NWT when the item being priced is used (or the reverse), OR sold more than 6 months ago.
+- Prefer returning an older or different-condition sale marked "close"/"loose" over returning nothing. The user decides what to include.
 - price is the item price in USD WITHOUT shipping.
 - url must be a real link you saw in the search results for that sale or for the page listing those sales. Use null if you don't have one. Never invent URLs.
 - Aim for 3 to 8 comps. If you truly find none, return an empty list.
@@ -183,11 +189,8 @@ export async function findSoldComps(item: Item): Promise<{ comps: Comp[]; notes:
     item.brand && `Brand: ${item.brand}`,
     item.model && `Model: ${item.model}`,
     item.year && `Year: ${item.year}`,
-    item.club_type && `Type: ${item.club_type}`,
-    item.loft && `Loft: ${item.loft}`,
-    item.shaft && `Shaft: ${item.shaft}`,
-    item.flex && `Flex: ${item.flex}`,
-    item.handedness && `Handedness: ${item.handedness}`,
+    `Type: ${item.item_type}`,
+    ...item.attributes.map((a) => `${a.name}: ${a.value}`),
     item.condition && `Condition: ${item.condition}`,
   ]
     .filter(Boolean)

@@ -28,7 +28,7 @@ export function estimateItem(
 ): ItemEstimate {
   const included = comps.filter((c) => c.included);
   const resale = median(included.map((c) => c.price));
-  const shipping = shippingOverride ?? settings.shipping[item.category] ?? 0;
+  const shipping = shippingOverride ?? settings.shipping[item.size_tier] ?? 0;
   if (resale === null) {
     return { itemId: item.id, compCount: 0, resale: null, fees: 0, shipping, netProceeds: null };
   }

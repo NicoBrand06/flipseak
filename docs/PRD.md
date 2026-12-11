@@ -4,7 +4,7 @@ _Owner: Nico · Status: Draft v1 · Last updated: 2026-12-10_
 
 ## 1. Problem
 
-Flipping used golf clubs from Facebook Marketplace can be profitable, but deciding whether a listing is a deal is slow and error-prone. To check one listing today I have to:
+Flipping used items from Facebook Marketplace (clothes, sneakers, collectibles, cards, golf gear, electronics…) can be profitable, but deciding whether a listing is a deal is slow and error-prone. To check one listing today I have to:
 
 1. Work out exactly what the item is (model, year, loft, shaft, flex, handedness) from blurry photos and vague seller text.
 2. Search eBay **sold** listings (not asking prices) for comparable items, and filter out mismatches.
@@ -15,9 +15,9 @@ Mistakes are expensive: overpaying wipes out profit, and hesitating loses the de
 
 ## 2. Target user
 
-**Primary:** me, a student reseller flipping golf equipment part-time, browsing Marketplace on my phone, with a small budget and low tolerance for tool costs.
+**Primary:** me, a student reseller flipping whatever is underpriced (I started with golf gear) part-time, browsing Marketplace on my phone, with a small budget and low tolerance for tool costs.
 
-**Later (not v1):** other small-scale resellers in niche categories (golf, bikes, camera gear, sneakers).
+**Later (not v1):** other small-scale resellers. v1 already works across categories, so this is mostly about accounts and onboarding.
 
 ## 3. Goals
 
@@ -30,7 +30,7 @@ Mistakes are expensive: overpaying wipes out profit, and hesitating loses the de
 
 ### 4.1 Deal Checker (core)
 - **Input:** one or more listing screenshots and/or pasted listing text, plus the asking price.
-- **Identify:** Claude (vision) extracts each item: brand, model, year (if knowable), club type, loft, shaft, flex, handedness, visible condition. Each field has a confidence level, and uncertain fields are **flagged, never guessed**.
+- **Identify:** Claude (vision) extracts each item: item type, brand, model, year (if knowable), the specs that matter for that kind of item (size and color for clothes; size and style code for sneakers; set, number and grade for cards; loft, flex and handedness for golf clubs), and visible condition. Each field has a confidence level, and uncertain fields are **flagged, never guessed**.
 - **Bundles:** a listing can contain several items (e.g. driver + 3-wood + putter). Each item is identified and priced on its own. Bundles are often under-priced because sellers price the lot, not the parts, so they're a key deal source.
 - **Comps:** Claude with web search finds recent **sold** prices (eBay sold listings first, then SidelineSwap and others), from the last 90 days. Each comp shows title, price, date, source and a link.
 - **Manual override:** I can remove bad comps and add my own (price + optional link). All numbers recalculate instantly.
@@ -43,7 +43,7 @@ Mistakes are expensive: overpaying wipes out profit, and hesitating loses the de
   - ROI = net profit ÷ buy price
   - Discount = (total resale − buy price) ÷ total resale
 - **Verdict:**
-  - **BUY** if, at the asking price, net profit ≥ min profit (default $40) **and** the price is at least X% under estimated resale (default 40%).
+  - **BUY** if, at the asking price, net profit ≥ min profit (default $40) **and** the price is at least X% under estimated resale (default 35%).
   - **NEGOTIATE** if the highest offer that still meets both rules is below asking but ≥ 70% of asking (configurable). Show the target offer and a short, friendly offer message to copy.
   - **PASS** otherwise, with the reason (e.g. "would need to pay $45 or less; asking is $120").
 - The app **never sends anything**. The offer message is copy-only.
@@ -61,7 +61,7 @@ Mistakes are expensive: overpaying wipes out profit, and hesitating loses the de
 
 ### 4.4 Settings (all editable, nothing hard-coded)
 - Selling fee % and flat fee per sale (defaults are placeholders I should check against eBay's current rates).
-- Default shipping cost by category: **club** (any single club, including drivers/woods with the head removed), **putter**, **iron set**, **full set/bag**.
+- Default shipping cost by **box size**, not product category, because any kind of item can show up: **small** (mailer: clothes, cards), **medium** (shoe box), **large** (golf club, boots), **extra large** (iron set, golf bag), **local pickup** ($0).
 - Min net profit ($), minimum % under resale, minimum offer as % of asking.
 
 ## 5. Out of scope for v1 (and why)
@@ -70,7 +70,6 @@ Mistakes are expensive: overpaying wipes out profit, and hesitating loses the de
 |---|---|
 | Scraping Facebook, logging into any site, auto-messaging sellers | Against Facebook's terms, risks my account, and a human should approve every offer. Input is my screenshots and pasted text only. |
 | Selling platforms other than eBay | eBay is where I sell; one fee model keeps the math simple. Fee fields are generic, so adding more is easy later. |
-| Categories beyond golf | Golf is the niche I know, so I can judge whether the AI is right. Prompts and shipping categories are written to be extendable. |
 | Auto-listing to eBay through its API | Needs eBay developer approval and OAuth; copy-paste is fine at my volume. |
 | Multi-user accounts | It's a personal tool. One password protects the API budget. |
 | Storing screenshots | Saves storage cost and complexity; only the extracted details are kept. |
@@ -84,13 +83,13 @@ Mistakes are expensive: overpaying wipes out profit, and hesitating loses the de
 | Time to verdict | Upload to verdict on phone | < 60 seconds |
 | Cost per check | Claude API spend per new deal check (cached repeats ≈ $0) | < $0.10 |
 | Realised profit | Sum of net profit on sold flips | Tracked, no target |
-| Average ROI | Mean of net profit ÷ buy price on sold flips | Tracked; expect roughly 50%+ at the 40%-under rule |
+| Average ROI | Mean of net profit ÷ buy price on sold flips | Tracked; expect roughly 50%+ at the 35%-under rule |
 | Days to sell | Mean days from bought to sold | Tracked; flags slow categories |
 | Override rate | % of checks where I remove or add a comp | Falling over time = comps getting better |
 
 ## 7. Key product decisions and assumptions
 
-- **Buy rule: at least 40% under estimated resale AND at least $40 net profit** (decided 2026-12-11, replacing an earlier "2× your money" rule that was too strict). The % rule scales with the item's value; the $ floor stops cheap items from passing, because shipping is a fixed cost. Both configurable.
+- **Buy rule: at least 35% under estimated resale AND at least $40 net profit** (decided 2026-12-11, replacing an earlier "2× your money" rule that was too strict). The % rule scales with the item's value; the $ floor stops cheap items from passing, because shipping is a fixed cost. Both configurable.
 - **Median, not mean**, for resale estimate, so one odd sale doesn't skew it.
 - **Sold prices only.** Asking prices overstate value; the model is told to reject them, and each comp must have a link so I can check.
 - **Cheap model first.** Claude Haiku 5.5 for identifying items, finding comps and writing text; the model is a setting, so I can switch to Sonnet if comps are poor. Comp searches are cached for 7 days per item.
@@ -100,9 +99,10 @@ Mistakes are expensive: overpaying wipes out profit, and hesitating loses the de
 
 | Risk | Mitigation |
 |---|---|
-| AI misidentifies a club (e.g. wrong model year) | Per-field confidence, flags, editable fields; comps re-run after edits. |
+| AI misidentifies an item (e.g. wrong model year, size, card variant) | Per-field confidence, flags, editable fields; comps re-run after edits. |
 | Web search returns asking prices or wrong variants | Prompt requires sold status + link; I can remove comps; override rate tracked. |
-| Platform fees change | Fees live in settings, never in code. |
+| Platform fees change, and differ by category | Fees live in settings, never in code. Per-category fee rates are a future idea. |
+| Counterfeits (sneakers, designer, cards) | Identification flags counterfeit risk as a warning to check in person. |
 | API costs creep up | Haiku by default, cache, max searches per check, password gate. |
 
 ## 9. Future ideas
@@ -111,5 +111,5 @@ Mistakes are expensive: overpaying wipes out profit, and hesitating loses the de
 - Multiple selling platforms (SidelineSwap, Mercari, local resale) with per-platform fees and a "best place to sell" suggestion.
 - Price trend per model and "sell now vs hold" advice.
 - Learning from my own sales: weight comps by how accurate they were for past flips.
-- Other categories (bikes, camera lenses, sneakers).
+- Per-category fee rates (eBay charges different % for sneakers, cards, etc.).
 - Photo tips in the listing generator (which angles are missing).

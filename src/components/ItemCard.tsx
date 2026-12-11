@@ -2,7 +2,7 @@
 import { useState } from "react";
 import type { ItemEstimate } from "@/lib/calc";
 import { usd } from "@/lib/format";
-import { CATEGORIES, CATEGORY_LABELS, type Comp, type Item } from "@/lib/types";
+import { SIZES, SIZE_LABELS, type Comp, type Item } from "@/lib/types";
 
 export interface CompState {
   status: "idle" | "loading" | "done" | "error";
@@ -12,8 +12,18 @@ export interface CompState {
   error?: string;
 }
 
-const SPEC_FIELDS: (keyof Item)[] = ["brand", "model", "year", "club_type", "loft", "shaft", "flex", "handedness", "condition"];
-const FIELD_LABEL: Partial<Record<keyof Item, string>> = { club_type: "Type" };
+const BASE_FIELDS = ["brand", "model", "year"] as const;
+
+/** All specs as name/value chips: base fields, then category-specific attributes, then condition. */
+function specChips(item: Item): { key: string; name: string; value: string; unsure: boolean }[] {
+  const unsure = new Set(item.uncertain_fields.map((f) => f.toLowerCase()));
+  const chips: { key: string; name: string; value: string; unsure: boolean }[] = BASE_FIELDS.filter((f) => item[f]).map((f) => ({ key: f as string, name: f as string, value: String(item[f]), unsure: unsure.has(f) }));
+  item.attributes.forEach((a, i) =>
+    chips.push({ key: `attr-${i}`, name: a.name, value: a.value, unsure: unsure.has(a.name.toLowerCase()) }),
+  );
+  if (item.condition) chips.push({ key: "condition", name: "condition", value: item.condition, unsure: unsure.has("condition") });
+  return chips;
+}
 
 export function ItemCard(props: {
   item: Item;
@@ -59,7 +69,7 @@ export function ItemCard(props: {
       <div className="flex items-start justify-between gap-2">
         <div>
           <h3 className="font-semibold leading-tight">{item.label}</h3>
-          <p className="text-xs text-stone-500">{CATEGORY_LABELS[item.category]}</p>
+          <p className="text-xs capitalize text-stone-500">{item.item_type}</p>
         </div>
         <div className="text-right">
           <div className="text-lg font-bold">{usd(estimate.resale)}</div>
@@ -69,15 +79,12 @@ export function ItemCard(props: {
 
       {/* Specs, with uncertain fields flagged */}
       <div className="flex flex-wrap gap-1.5 text-xs">
-        {SPEC_FIELDS.filter((f) => item[f]).map((f) => {
-          const unsure = item.uncertain_fields.includes(f);
-          return (
-            <span key={f} className={`rounded-full px-2 py-0.5 ${unsure ? "bg-amber-100 text-amber-900" : "bg-stone-100 text-stone-700"}`}>
-              {unsure && "? "}
-              <span className="capitalize text-stone-500">{FIELD_LABEL[f] ?? f}:</span> {String(item[f])}
-            </span>
-          );
-        })}
+        {specChips(item).map((c) => (
+          <span key={c.key} className={`rounded-full px-2 py-0.5 ${c.unsure ? "bg-amber-100 text-amber-900" : "bg-stone-100 text-stone-700"}`}>
+            {c.unsure && "? "}
+            <span className="capitalize text-stone-500">{c.name}:</span> {c.value}
+          </span>
+        ))}
       </div>
       {item.notes && <p className="text-xs text-stone-600">{item.notes}</p>}
 
@@ -88,15 +95,16 @@ export function ItemCard(props: {
         <div className="space-y-2 rounded-lg bg-stone-50 p-3">
           <TextField label="Name" value={item.label} onChange={(v) => props.onItemChange({ ...item, label: v })} />
           <TextField label="eBay search" value={item.search_query} onChange={(v) => props.onItemChange({ ...item, search_query: v })} />
+          <TextField label="What is it" value={item.item_type} onChange={(v) => props.onItemChange({ ...item, item_type: v })} />
           <label className="block text-sm">
-            <span className="text-stone-600">Category (sets default shipping)</span>
+            <span className="text-stone-600">Shipping box size (sets default shipping)</span>
             <select
-              value={item.category}
-              onChange={(e) => props.onItemChange({ ...item, category: e.target.value as Item["category"] })}
+              value={item.size_tier}
+              onChange={(e) => props.onItemChange({ ...item, size_tier: e.target.value as Item["size_tier"] })}
               className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2 py-2"
             >
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>
+              {SIZES.map((c) => (
+                <option key={c} value={c}>{SIZE_LABELS[c]}</option>
               ))}
             </select>
           </label>

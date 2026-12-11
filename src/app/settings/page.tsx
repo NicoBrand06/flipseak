@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { DEFAULT_SETTINGS, useSettings } from "@/lib/settings";
-import { CATEGORIES, CATEGORY_LABELS, type Settings } from "@/lib/types";
+import { SIZES, SIZE_LABELS, type Settings } from "@/lib/types";
 
 function NumberField(props: { label: string; hint?: string; value: number; step?: number; prefix?: string; suffix?: string; onChange: (n: number) => void }) {
   return (
@@ -46,7 +46,7 @@ export default function SettingsPage() {
         <NumberField
           label="Buy at least this far under resale"
           suffix="% under"
-          hint="Compared with the estimated resale price (median of sold comps). 40% under covers eBay fees and shipping with room for profit."
+          hint="Compared with the estimated resale price (median of sold comps). 35% under covers eBay fees and shipping with some room for profit; the $ minimum protects you on cheap items."
           value={s.minDiscountPct}
           onChange={(n) => update({ minDiscountPct: n })}
         />
@@ -62,18 +62,18 @@ export default function SettingsPage() {
       <section className="space-y-4 rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="font-semibold">eBay fees</h2>
         <p className="text-xs text-amber-700">
-          These are placeholders. Fees change, so check eBay&apos;s current seller fee page for Golf and update them.
+          These are placeholders. eBay fees change and differ by category (e.g. sneakers and trading cards have their own rates), so check eBay&apos;s current fee page for what you sell most.
         </p>
         <NumberField label="Selling fee" suffix="% of sale" step={0.1} value={s.feePct} onChange={(n) => update({ feePct: n })} />
         <NumberField label="Flat fee per sale" prefix="$" step={0.01} value={s.flatFee} onChange={(n) => update({ flatFee: n })} />
       </section>
 
       <section className="space-y-4 rounded-2xl bg-white p-4 shadow-sm">
-        <h2 className="font-semibold">Shipping you pay, per item</h2>
-        {CATEGORIES.map((c) => (
+        <h2 className="font-semibold">Shipping you pay, per item, by box size</h2>
+        {SIZES.map((c) => (
           <NumberField
             key={c}
-            label={CATEGORY_LABELS[c]}
+            label={SIZE_LABELS[c]}
             prefix="$"
             value={s.shipping[c]}
             onChange={(n) => update({ shipping: { ...s.shipping, [c]: n } })}

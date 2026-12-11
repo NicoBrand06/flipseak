@@ -65,3 +65,16 @@ What was built, and the decisions behind it, in order. Written for the FlipSeak 
 **Why the change:** the old 2× rule worked out to roughly 60% under resale on a $200 club. That was stricter than how resellers actually shop, so too many reasonable deals came back PASS.
 
 **Changed:** settings, verdict math and text, and the verdict card (it now shows "% under resale"). The PRD and tests were updated to match.
+
+## 2026-12-11 — Works for any item, not just golf; default rule 35% under
+
+**Decision (Nico):** FlipSeak should work for anything resellable: clothes, collectibles, cards, sneakers, electronics, golf. The default buy rule changes from 40% to **35% under resale** (still with the $40 minimum profit).
+
+**How it was generalized**
+- **Item specs are now flexible.** The golf-only fields (club type, loft, shaft, flex, handedness) became `item_type` plus a list of `attributes` that Claude picks for each kind of item: Size and Color for clothes, Size and Style code for sneakers, Set, Number and Grade for cards, Loft and Flex for golf. Uncertain specs are still flagged per attribute.
+- **Shipping by box size, not product category:** small mailer ($6), shoe box ($12), large box ($20), extra large ($45), local pickup ($0). These are placeholders you can edit. *Why: categories are endless, but box sizes are few and are what actually drive shipping cost.*
+- **The comp search knows category-specific sold sources:** eBay sold first, then StockX/GOAT (sneakers), Poshmark/Grailed/Depop (clothes), 130point/PSA (cards), SidelineSwap (golf). It is told which details matter per category (size, grade, completeness…), and new/NWT vs used mismatches count as "loose".
+- **Identification warns about counterfeit risk** for sneakers, designer goods and cards.
+- The PRD scope is updated: "categories beyond golf" moved from out-of-scope to in-scope. Per-category eBay fee rates were added as a future idea, since fees differ by category and v1 uses one fee setting.
+
+**Known limitation:** one fee % applies to everything. eBay's rates for sneakers over $150 and for trading cards differ from its general rate, so the estimate can be off by a few percent for those.
