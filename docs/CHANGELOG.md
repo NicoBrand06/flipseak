@@ -55,3 +55,13 @@ What was built, and the decisions behind it, in order. Written for the FlipSeak 
 - Verdict sentences now spell out the math in plain words, e.g. "At $260 you'd lose $36. To meet your rules ($40 and 2×) you'd have to pay $112 or less…"
 - "Return" was renamed "Money back".
 - Comps more than 12 months old now start unticked. New-in-wrapper sales, when the item for sale is used, are now rated "loose" (unticked).
+
+## 2026-12-11 — Buy rule changed: "% under resale" replaces "2× your money"
+
+**Decision (Nico):** a deal is something priced well under what it's worth, not something that doubles your money. The new rule is **buy price at least 40% under estimated resale, AND at least $40 net profit**. Both are editable in Settings.
+
+**Why 40% (Claude's recommendation, accepted):** eBay fees (~14%) plus ~$20 shipping use up the first 20–25% of any discount. At 40% under, a $300 putter leaves about $59 profit and a $200 driver about $32. The $40 floor still matters because shipping is a fixed cost: on a $100 club, 40% under leaves only about $6.
+
+**Why the change:** the old 2× rule worked out to roughly 60% under resale on a $200 club. That was stricter than how resellers actually shop, so too many reasonable deals came back PASS.
+
+**Changed:** settings, verdict math and text, and the verdict card (it now shows "% under resale"). The PRD and tests were updated to match.

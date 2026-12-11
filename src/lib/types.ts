@@ -51,7 +51,7 @@ export interface Settings {
   flatFee: number; // flat fee per sale, $
   shipping: Record<Category, number>; // shipping cost you pay, per item, $
   minProfit: number; // $ net profit required
-  minMultiple: number; // net proceeds / buy price required
+  minDiscountPct: number; // buy price must be at least this % under estimated resale
   minOfferPct: number; // lowest offer worth sending, % of asking
 }
 

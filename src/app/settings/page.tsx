@@ -44,12 +44,11 @@ export default function SettingsPage() {
         <h2 className="font-semibold">Deal rules</h2>
         <NumberField label="Minimum net profit" prefix="$" value={s.minProfit} onChange={(n) => update({ minProfit: n })} />
         <NumberField
-          label="Minimum return multiple"
-          suffix="×"
-          step={0.1}
-          hint="Money back after fees and shipping, divided by what you pay. 2× = you double your money."
-          value={s.minMultiple}
-          onChange={(n) => update({ minMultiple: n })}
+          label="Buy at least this far under resale"
+          suffix="% under"
+          hint="Compared with the estimated resale price (median of sold comps). 40% under covers eBay fees and shipping with room for profit."
+          value={s.minDiscountPct}
+          onChange={(n) => update({ minDiscountPct: n })}
         />
         <NumberField
           label="Lowest offer worth sending"

@@ -36,33 +36,34 @@ describe("estimateItem", () => {
 
 describe("maxBuyPrice", () => {
   it("takes the stricter of the two rules", () => {
-    // net 169: profit rule -> 129, 2x rule -> 84.5 -> 84
-    expect(maxBuyPrice(169, S)).toBe(84);
-    // net 60: profit rule -> 20, 2x rule -> 30 -> 20
-    expect(maxBuyPrice(60, S)).toBe(20);
-    expect(maxBuyPrice(10, S)).toBe(0);
+    // net 169, resale 210: profit rule -> 129, 40%-under rule -> 126
+    expect(maxBuyPrice(169, 210, S)).toBe(126);
+    // net 60, resale 100: profit rule -> 20, 40%-under rule -> 60
+    expect(maxBuyPrice(60, 100, S)).toBe(20);
+    expect(maxBuyPrice(10, 50, S)).toBe(0);
   });
 });
 
 describe("evaluateDeal", () => {
   const a = item("a");
-  const est = estimateItem(a, [comp(200), comp(220), comp(210)], S); // net 169, max 84
+  const est = estimateItem(a, [comp(200), comp(220), comp(210)], S); // resale 210, net 169, max 126
 
   it("BUY when asking meets both rules", () => {
     const r = evaluateDeal([a], [est], 80, S);
     expect(r.verdict).toBe("BUY");
     expect(r.netProfit).toBe(89);
-    expect(r.returnMultiple).toBeCloseTo(2.11, 2);
+    expect(r.discountPct).toBeCloseTo(61.9, 1);
+    expect(r.meetsDiscount).toBe(true);
   });
 
   it("NEGOTIATE when max is >= 70% of asking", () => {
-    const r = evaluateDeal([a], [est], 110, S); // 70% = 77, max 84
+    const r = evaluateDeal([a], [est], 150, S); // 70% = 105, max 126
     expect(r.verdict).toBe("NEGOTIATE");
-    expect(r.targetOffer).toBe(80);
+    expect(r.targetOffer).toBe(125);
   });
 
   it("PASS when max is under 70% of asking", () => {
-    const r = evaluateDeal([a], [est], 150, S); // 70% = 105 > 84
+    const r = evaluateDeal([a], [est], 190, S); // 70% = 133 > 126
     expect(r.verdict).toBe("PASS");
   });
 
@@ -75,9 +76,9 @@ describe("evaluateDeal", () => {
   it("sums bundle parts", () => {
     const b = item("b", { category: "putter" });
     const estB = estimateItem(b, [comp(100)], S); // 100 - 10 - 20 = 70
-    const r = evaluateDeal([a, b], [est, estB], 100, S); // net 239, max min(199, 119) = 119
+    const r = evaluateDeal([a, b], [est, estB], 100, S); // resale 310, net 239, max min(199, 186) = 186
     expect(r.netProceeds).toBe(239);
-    expect(r.maxBuyPrice).toBe(119);
+    expect(r.maxBuyPrice).toBe(186);
     expect(r.verdict).toBe("BUY");
     expect(r.lowConfidence.join(" ")).toContain("Only 1 comp");
   });

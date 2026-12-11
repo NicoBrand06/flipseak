@@ -10,7 +10,7 @@ export const DEFAULT_SETTINGS: Settings = {
   flatFee: 0.4,
   shipping: { club: 20, putter: 20, iron_set: 40, full_set: 70, other: 20 },
   minProfit: 40,
-  minMultiple: 2,
+  minDiscountPct: 40,
   minOfferPct: 70,
 };
 

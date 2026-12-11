@@ -28,8 +28,8 @@ export function VerdictCard({ result, message, onMessageChange }: { result: Deal
       {ready && (
         <dl className="grid grid-cols-3 gap-px bg-stone-100 text-center">
           <Stat label="Net profit" value={usd(result.netProfit)} good={result.meetsProfit} />
-          <Stat label="ROI" value={`${Math.round(result.roiPct)}%`} good={result.meetsMultiple} />
-          <Stat label="Money back" value={`${result.returnMultiple.toFixed(1)}×`} good={result.meetsMultiple} />
+          <Stat label="Under resale" value={`${Math.round(result.discountPct)}%`} good={result.meetsDiscount} />
+          <Stat label="ROI" value={`${Math.round(result.roiPct)}%`} good={result.meetsProfit && result.meetsDiscount} />
         </dl>
       )}
 

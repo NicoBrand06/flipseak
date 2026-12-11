@@ -6,7 +6,7 @@ Screenshot the listing, type the asking price, and FlipSeak:
 
 1. **Identifies** every item in the listing with Claude's vision (brand, model, loft, shaft, flex, handedness, condition). Bundles get split into parts. Anything it isn't sure about gets flagged instead of guessed.
 2. **Finds recent sold prices** (eBay sold listings first) with Claude's web search. Every comp links to its source so you can check it.
-3. **Does the math**: estimated resale (median of comps), eBay fees, shipping, net profit, ROI and return multiple.
+3. **Does the math**: estimated resale (median of comps), eBay fees, shipping, net profit, ROI and how far under resale the price is.
 4. **Gives a verdict**: **BUY**, **NEGOTIATE** (with a target offer and a message you can copy), or **PASS**.
 
 It never logs into or scrapes Facebook, and it never sends a message for you.

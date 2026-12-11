@@ -41,9 +41,9 @@ Mistakes are expensive: overpaying wipes out profit, and hesitating loses the de
   - Net proceeds = resale − fees − shipping
   - Net profit = total net proceeds − buy price
   - ROI = net profit ÷ buy price
-  - Return multiple = total net proceeds ÷ buy price
+  - Discount = (total resale − buy price) ÷ total resale
 - **Verdict:**
-  - **BUY** if, at the asking price, net profit ≥ min profit (default $40) **and** return multiple ≥ min multiple (default 2.0×).
+  - **BUY** if, at the asking price, net profit ≥ min profit (default $40) **and** the price is at least X% under estimated resale (default 40%).
   - **NEGOTIATE** if the highest offer that still meets both rules is below asking but ≥ 70% of asking (configurable). Show the target offer and a short, friendly offer message to copy.
   - **PASS** otherwise, with the reason (e.g. "would need to pay $45 or less; asking is $120").
 - The app **never sends anything**. The offer message is copy-only.
@@ -62,7 +62,7 @@ Mistakes are expensive: overpaying wipes out profit, and hesitating loses the de
 ### 4.4 Settings (all editable, nothing hard-coded)
 - Selling fee % and flat fee per sale (defaults are placeholders I should check against eBay's current rates).
 - Default shipping cost by category: **club** (any single club, including drivers/woods with the head removed), **putter**, **iron set**, **full set/bag**.
-- Min net profit ($), min return multiple (×), minimum offer as % of asking.
+- Min net profit ($), minimum % under resale, minimum offer as % of asking.
 
 ## 5. Out of scope for v1 (and why)
 
@@ -84,13 +84,13 @@ Mistakes are expensive: overpaying wipes out profit, and hesitating loses the de
 | Time to verdict | Upload to verdict on phone | < 60 seconds |
 | Cost per check | Claude API spend per new deal check (cached repeats ≈ $0) | < $0.10 |
 | Realised profit | Sum of net profit on sold flips | Tracked, no target |
-| Average ROI | Mean of net profit ÷ buy price on sold flips | ≥ 100% (matches the 2× rule) |
+| Average ROI | Mean of net profit ÷ buy price on sold flips | Tracked; expect roughly 50%+ at the 40%-under rule |
 | Days to sell | Mean days from bought to sold | Tracked; flags slow categories |
 | Override rate | % of checks where I remove or add a comp | Falling over time = comps getting better |
 
 ## 7. Key product decisions and assumptions
 
-- **"2× return" means net proceeds ≥ 2 × buy price** (my money doubles after fees and shipping). Configurable.
+- **Buy rule: at least 40% under estimated resale AND at least $40 net profit** (decided 2026-12-11, replacing an earlier "2× your money" rule that was too strict). The % rule scales with the item's value; the $ floor stops cheap items from passing, because shipping is a fixed cost. Both configurable.
 - **Median, not mean**, for resale estimate, so one odd sale doesn't skew it.
 - **Sold prices only.** Asking prices overstate value; the model is told to reject them, and each comp must have a link so I can check.
 - **Cheap model first.** Claude Haiku 5.5 for identifying items, finding comps and writing text; the model is a setting, so I can switch to Sonnet if comps are poor. Comp searches are cached for 7 days per item.

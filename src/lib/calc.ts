@@ -54,22 +54,25 @@ export interface DealResult {
   netProfit: number; // at asking price
   roiPct: number; // net profit / buy price * 100
   returnMultiple: number; // net proceeds / buy price
+  discountPct: number; // how far the buy price is under total resale, %
   /** Highest price you can pay and still meet BOTH rules. */
   maxBuyPrice: number;
   /** Whether the asking price meets each of your rules. */
   meetsProfit: boolean;
-  meetsMultiple: boolean;
+  meetsDiscount: boolean;
   /** Suggested offer for NEGOTIATE (max buy price rounded down to $5). */
   targetOffer: number | null;
   lowConfidence: string[];
 }
 
-/** Highest buy price that still meets min profit AND min multiple. */
-export function maxBuyPrice(netProceeds: number, s: Settings): number {
+/** Highest buy price that still meets min profit AND the "% under resale" rule. */
+export function maxBuyPrice(netProceeds: number, totalResale: number, s: Settings): number {
   const byProfit = netProceeds - s.minProfit;
-  const byMultiple = s.minMultiple > 0 ? netProceeds / s.minMultiple : netProceeds;
-  return Math.max(0, Math.floor(Math.min(byProfit, byMultiple)));
+  const byDiscount = totalResale * (1 - s.minDiscountPct / 100);
+  return Math.max(0, Math.floor(Math.min(byProfit, byDiscount)));
 }
+
+const rules = (s: Settings) => `$${s.minProfit} profit and ${s.minDiscountPct}% under resale`;
 
 export function evaluateDeal(
   items: Item[],
@@ -87,7 +90,8 @@ export function evaluateDeal(
   const netProfit = round2(netProceeds - buy);
   const roiPct = buy > 0 ? round2((netProfit / buy) * 100) : 0;
   const returnMultiple = buy > 0 ? round2(netProceeds / buy) : 0;
-  const max = maxBuyPrice(netProceeds, s);
+  const discountPct = totalResale > 0 ? round2(((totalResale - buy) / totalResale) * 100) : 0;
+  const max = maxBuyPrice(netProceeds, totalResale, s);
 
   for (const e of estimates) {
     const item = items.find((i) => i.id === e.itemId);
@@ -107,9 +111,10 @@ export function evaluateDeal(
     netProfit,
     roiPct,
     returnMultiple,
+    discountPct,
     maxBuyPrice: max,
     meetsProfit: netProfit >= s.minProfit,
-    meetsMultiple: returnMultiple >= s.minMultiple,
+    meetsDiscount: discountPct >= s.minDiscountPct,
     lowConfidence,
   };
 
@@ -126,7 +131,7 @@ export function evaluateDeal(
     return {
       ...base,
       verdict: "BUY",
-      reason: `At $${buy} you'd make $${netProfit.toFixed(0)} and get ${returnMultiple.toFixed(1)}× your money back. That beats your rules ($${s.minProfit} and ${s.minMultiple}×).`,
+      reason: `At $${buy} you'd make $${netProfit.toFixed(0)}, buying ${Math.round(discountPct)}% under resale. That beats your rules (${rules(s)}).`,
       targetOffer: null,
     };
   }
@@ -137,7 +142,7 @@ export function evaluateDeal(
     return {
       ...base,
       verdict: "NEGOTIATE",
-      reason: `At $${buy} you'd only make $${netProfit.toFixed(0)}. Offer less: anything up to $${max} still meets your rules ($${s.minProfit} and ${s.minMultiple}×).`,
+      reason: `At $${buy} you'd only make $${netProfit.toFixed(0)}. Offer less: anything up to $${max} still meets your rules (${rules(s)}).`,
       targetOffer: Math.min(target, max),
     };
   }
@@ -148,7 +153,7 @@ export function evaluateDeal(
     reason:
       max <= 0
         ? "Even for free, this wouldn't meet your rules after fees and shipping."
-        : `At $${buy} you'd ${netProfit >= 0 ? "only make $" + netProfit.toFixed(0) : "lose $" + Math.abs(netProfit).toFixed(0)}. To meet your rules ($${s.minProfit} and ${s.minMultiple}×) you'd have to pay $${max} or less, too far below asking to be worth an offer.`,
+        : `At $${buy} you'd ${netProfit >= 0 ? "only make $" + netProfit.toFixed(0) : "lose $" + Math.abs(netProfit).toFixed(0)}. To meet your rules (${rules(s)}) you'd have to pay $${max} or less, too far below asking to be worth an offer.`,
     targetOffer: null,
   };
 }
