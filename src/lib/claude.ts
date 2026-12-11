@@ -18,6 +18,11 @@ export class ClaudeError extends Error {}
 /** Turn SDK errors into messages that tell the user what to fix. */
 export function friendlyError(err: unknown, action: string): { message: string; status: number } {
   if (err instanceof ClaudeError) return { message: err.message, status: 502 };
+  if (!process.env.ANTHROPIC_API_KEY || (err instanceof Error && /resolve authentication method/i.test(err.message)))
+    return {
+      message: "API key not found. Put ANTHROPIC_API_KEY=sk-ant-... in .env.local (or Vercel env vars) and restart the server.",
+      status: 500,
+    };
   if (err instanceof Anthropic.AuthenticationError)
     return { message: "Anthropic API key is missing or wrong. Check ANTHROPIC_API_KEY.", status: 500 };
   if (err instanceof Anthropic.RateLimitError) return { message: "Too many requests to Claude. Wait a minute and retry.", status: 429 };
