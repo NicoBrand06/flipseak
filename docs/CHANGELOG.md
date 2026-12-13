@@ -261,3 +261,15 @@ What was built, and the decisions behind it, in order. Written for the FlipSeak 
 - No extra AI cost: the second check is a plain page read.
 
 **Checks:** 47/47 unit tests (new: product data parsing incl. @graph and sold out, robots.txt rules, candidate filtering). Live sites can't be reached from the test machine, so the first real search is the real test.
+
+## 2026-12-12 — Clearer badges, photo-aware estimates, "More" button
+
+**Why:** Nico's Scotty Cameron search: "+186%" wasn't intuitive, most cards said "unsure", and there were too few results.
+
+**What changed**
+- Badge says "X% under" or "X% over" (plus "· DEAL" / "· GREAT") instead of a signed number.
+- Quick resale estimate now gets each listing's photo along with the title, so it can tell real fur from faux, a putter from a headcover, etc. If any photo link fails, it retries text-only. Adds roughly $0.002-0.005 per 25 listings.
+- "More from <sites>" button under the grid runs another other-site search that skips listings already shown and tries different wordings. About 10¢ each, counted toward the daily cap.
+- eBay sign-in errors now show eBay's own error text plus safe hints about key format (never the secret).
+
+**Checks:** 47/47 unit tests; end-to-end with mocks (badges read under/over, More sends the shown listings to skip, no duplicates, no page errors).

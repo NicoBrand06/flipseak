@@ -15,6 +15,7 @@ const Body = z.object({
   sites: z.array(z.enum(SEARCH_SITE_IDS)).min(1).max(SEARCH_SITE_IDS.length),
   maxPrice: z.number().positive().optional(),
   condition: z.enum(["any", "used", "new"]).default("any"),
+  exclude: z.array(z.string().max(500)).max(300).optional(),
 });
 
 /** Money held back before starting, so one search can't run far past the cap. */

@@ -107,11 +107,6 @@ export function Shop() {
     setOtherStats(null);
     setSearched(query);
     const max = parseFloat(maxPrice) > 0 ? parseFloat(maxPrice) : undefined;
-    const add = (items: Listing[]) => {
-      setNow(Date.now());
-      setListings((prev) => [...prev, ...items]);
-      if (items.length > 0) score(items);
-    };
 
     // eBay (fast, official API) and the other sites (AI search, slower) run side by side.
     if (sites.includes("ebay")) {
@@ -132,25 +127,50 @@ export function Shop() {
         });
     } else setEbayState("off");
 
-    if (otherSites.length > 0) {
-      setOthersState("loading");
-      fetch("/api/shop/others", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ q: query, sites: otherSites, maxPrice: max, condition }),
+    if (otherSites.length > 0) searchOthers(query, max, []);
+    else setOthersState("off");
+  }
+
+  // Other sites (AI search + live check). Also used by "More from other sites",
+  // which passes the listings already shown so the next batch is all new.
+  function searchOthers(query: string, max: number | undefined, exclude: string[]) {
+    setOthersState("loading");
+    setOthersError(null);
+    fetch("/api/shop/others", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ q: query, sites: otherSites, maxPrice: max, condition, exclude }),
+    })
+      .then(async (res) => {
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(d.error || "Couldn't search the other sites.");
+        setOthersState("done");
+        if (d.stats)
+          setOtherStats((prev) =>
+            prev && exclude.length
+              ? { opened: prev.opened + d.stats.opened, for_sale: prev.for_sale + d.stats.for_sale, sold: prev.sold + d.stats.sold, unclear: prev.unclear + d.stats.unclear }
+              : d.stats,
+          );
+        add(d.listings);
       })
-        .then(async (res) => {
-          const d = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(d.error || "Couldn't search the other sites.");
-          setOthersState("done");
-          setOtherStats(d.stats ?? null);
-          add(d.listings);
-        })
-        .catch((err) => {
-          setOthersState("error");
-          setOthersError(err instanceof Error ? err.message : "Couldn't search the other sites.");
-        });
-    } else setOthersState("off");
+      .catch((err) => {
+        setOthersState("error");
+        setOthersError(err instanceof Error ? err.message : "Couldn't search the other sites.");
+      });
+  }
+
+  function add(items: Listing[]) {
+    setNow(() => Date.now());
+    setListings((prev) => {
+      const have = new Set(prev.map((l) => l.id));
+      return [...prev, ...items.filter((l) => !have.has(l.id))];
+    });
+    if (items.length > 0) score(items);
+  }
+
+  function moreFromOthers() {
+    const max = parseFloat(maxPrice) > 0 ? parseFloat(maxPrice) : undefined;
+    searchOthers(searched, max, listings.filter((l) => l.source !== "ebay").map((l) => l.url));
   }
 
   async function score(items: Listing[]) {
@@ -162,6 +182,7 @@ export function Shop() {
         body: JSON.stringify({
           listings: items.map((l) => ({
             title: l.title,
+            image: l.image,
             details: [l.condition && `Condition: ${l.condition}`, `Listed on ${SITE_NAME[l.source] ?? l.source}`].filter(Boolean).join(". "),
           })),
         }),
@@ -346,8 +367,8 @@ export function Shop() {
                 )}
                 {s ? (
                   <span className={`absolute left-1.5 top-1.5 rounded-md px-1.5 py-0.5 text-xs font-bold shadow ${badgeTone}`}>
-                    {s.discountPct >= 0 ? `−${s.discountPct}%` : `+${-s.discountPct}%`}
-                    {s.isDeal && (personal ? " GREAT" : " DEAL")}
+                    {s.discountPct >= 0 ? `${s.discountPct}% under` : `${-s.discountPct}% over`}
+                    {s.isDeal && (personal ? " · GREAT" : " · DEAL")}
                   </span>
                 ) : unsure ? (
                   <span className="absolute left-1.5 top-1.5 rounded-md bg-white/90 px-1.5 py-0.5 text-xs font-bold text-stone-500 shadow" title="Not enough info to estimate. Tap Check for sold comps.">
@@ -406,6 +427,17 @@ export function Shop() {
           );
         })}
       </ul>
+
+      {searched && otherSites.length > 0 && othersState !== "loading" && othersState !== "off" && (
+        <div className="text-center">
+          <button onClick={moreFromOthers} className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-emerald-700 shadow-sm ring-1 ring-stone-200">
+            More from {otherSites.map((id) => SITE_NAME[id]).join(", ")} (~10¢)
+          </button>
+        </div>
+      )}
+      {othersState === "loading" && listings.length > 0 && (
+        <p className="animate-pulse text-center text-sm text-stone-500">Finding more on other sites (30–60s)…</p>
+      )}
 
       {Object.keys(estimates).length > 0 && (
         <p className="text-center text-xs text-stone-500">

@@ -192,11 +192,13 @@ export async function searchOtherSites(opts: {
   sites: SearchSiteId[];
   maxPrice?: number;
   condition?: "any" | "used" | "new";
+  exclude?: string[]; // listing URLs already shown ("More results")
 }): Promise<{ listings: OtherListing[]; stats: OtherStats; cost_usd: number; cached: boolean }> {
   const sites = SEARCH_SITES.filter((s) => opts.sites.includes(s.id));
   const none: OtherStats = { opened: 0, for_sale: 0, sold: 0, unclear: 0 };
   if (sites.length === 0) return { listings: [], stats: none, cost_usd: 0, cached: false };
-  const cacheKey = JSON.stringify([opts.q.toLowerCase(), sites.map((s) => s.id).sort(), opts.maxPrice, opts.condition]);
+  const excluded = new Set((opts.exclude ?? []).map(listingUrlKey));
+  const cacheKey = JSON.stringify([opts.q.toLowerCase(), sites.map((s) => s.id).sort(), opts.maxPrice, opts.condition, [...excluded].sort()]);
   const hit = cache.get(cacheKey);
   if (hit && Date.now() - hit.at < CACHE_MS) return { listings: hit.listings, stats: hit.stats, cost_usd: 0, cached: true };
 
@@ -212,6 +214,9 @@ export async function searchOtherSites(opts: {
     opts.maxPrice ? `Max price: $${opts.maxPrice}` : null,
     opts.condition && opts.condition !== "any" ? `Condition: ${opts.condition}` : null,
     `Open up to ${MAX_FETCHES} listing pages.`,
+    excluded.size
+      ? `These were already shown, so skip them and find DIFFERENT listings (try other wordings, e.g. specific models, "vintage", sizes):\n${(opts.exclude ?? []).slice(0, 60).join("\n")}`
+      : null,
   ]
     .filter(Boolean)
     .join("\n");
@@ -244,12 +249,12 @@ export async function searchOtherSites(opts: {
   const opened = fetchedPages(blocks);
   const data = parsed.success ? parsed.data : { listings: [], more_candidates: [] };
   const raw = data.listings;
-  const listings = keepConfirmed(raw, opened, opts.sites, opts.maxPrice);
+  const listings = keepConfirmed(raw, opened, opts.sites, opts.maxPrice).filter((l) => !excluded.has(listingUrlKey(l.url)));
   const stats = otherStats(raw, opened, listings.length);
 
   // Second check: pages Claude couldn't read, plus search hits it didn't open.
   // FlipSeak reads the site's own "in stock / sold out" product data directly.
-  const candidates = secondCheckCandidates(data, opened, searchResultUrls(blocks), opts.sites, new Set(listings.map((l) => listingUrlKey(l.url))));
+  const candidates = secondCheckCandidates(data, opened, searchResultUrls(blocks), opts.sites, new Set([...excluded, ...listings.map((l) => listingUrlKey(l.url))]));
   const checks = await Promise.all(candidates.map(async (c) => ({ c, facts: await checkListingPage(c.url) })));
   const wasUnclear = new Set(raw.filter((r) => r.status === "unclear").map((r) => listingUrlKey(r.url)));
   for (const { c, facts } of checks) {

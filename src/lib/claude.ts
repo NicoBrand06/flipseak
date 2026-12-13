@@ -362,30 +362,36 @@ export async function quickEstimate(
   listings: IncomingListing[],
   priceBook: string,
 ): Promise<{ estimates: QuickEstimate[]; cost_usd: number }> {
-  const lines = listings
-    .map((l, i) =>
-      [
-        `#${i}: ${l.title}`,
-        l.description && `   ${l.description.slice(0, 400).replace(/\s+/g, " ")}`,
-      ]
-        .filter(Boolean)
-        .join("\n"),
-    )
-    .join("\n");
-  const response = await client.messages.parse({
-    model: MODEL,
-    max_tokens: 3000,
-    system: QUICK_SYSTEM,
-    output_config: { effort: "low", format: zodOutputFormat(QuickSchema) },
-    messages: [
-      {
-        role: "user",
-        content:
-          (priceBook ? `Recent sold prices the reseller already found (trust these over your own memory):\n${priceBook}\n\n` : "") +
-          `Estimate used resale for each listing:\n${lines}`,
-      },
-    ],
-  });
+  const header =
+    (priceBook ? `Recent sold prices the reseller already found (trust these over your own memory):\n${priceBook}\n\n` : "") +
+    "Estimate used resale for each listing. Where a photo follows a listing, use it to tell what the item really is (material, model, condition).";
+  const describe = (l: IncomingListing, i: number) =>
+    [`#${i}: ${l.title}`, l.description && `   ${l.description.slice(0, 400).replace(/\s+/g, " ")}`].filter(Boolean).join("\n");
+  const build = (withImages: boolean): Anthropic.ContentBlockParam[] => {
+    const blocks: Anthropic.ContentBlockParam[] = [{ type: "text", text: header }];
+    listings.forEach((l, i) => {
+      blocks.push({ type: "text", text: describe(l, i) });
+      if (withImages && l.image_url && /^https:\/\//.test(l.image_url)) blocks.push(imageBlock({ url: l.image_url }));
+    });
+    return blocks;
+  };
+  const call = (withImages: boolean) =>
+    client.messages.parse({
+      model: MODEL,
+      max_tokens: 3000,
+      system: QUICK_SYSTEM,
+      output_config: { effort: "low", format: zodOutputFormat(QuickSchema) },
+      messages: [{ role: "user", content: build(withImages) }],
+    });
+  const hasImages = listings.some((l) => l.image_url);
+  let response;
+  try {
+    response = await call(hasImages);
+  } catch (err) {
+    // A photo link that won't download fails the whole call; retry text-only.
+    if (!hasImages || !(err instanceof Anthropic.BadRequestError)) throw err;
+    response = await call(false);
+  }
   const cost_usd = usageCost(MODEL, response.usage);
   const parsed = response.parsed_output;
   if (response.stop_reason === "refusal" || !parsed) return { estimates: [], cost_usd };
