@@ -69,6 +69,8 @@ The Shop page (the home screen) searches live eBay listings through eBay's offic
 
 Depop, Poshmark, Mercari, Grailed, Etsy and Facebook Marketplace don't offer a public search API, so the Shop page shows one-tap buttons that open the same search on those sites (pick which ones under "Filters & sites").
 
+**If the Shop says "eBay rejected the keys":** the message includes eBay's own reason. Usual causes: the Cert ID pasted into `EBAY_CLIENT_ID` (or the Dev ID used anywhere), keys saved for Preview only instead of Production, no redeploy after saving, or the Production keyset still switched off until Marketplace Account Deletion is set up (Alerts & Notifications in the eBay developer portal). Always test on the main link (e.g. flipseak.vercel.app); `flipseak-<random>-….vercel.app` links are frozen old versions.
+
 ### 7. Automatic deal finding with Muse (optional)
 Meta's Muse agent finds listings on Marketplace and sends them to FlipSeak, which decides which are worth money. Needs the Vercel deploy (Muse can't reach your laptop) and Supabase.
 1. Make a long random token. In Terminal: `openssl rand -hex 24`. Copy the output.
