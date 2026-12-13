@@ -37,8 +37,10 @@ export interface ShopQuery {
 let token: { value: string; expires: number } | null = null;
 
 async function appToken(): Promise<string> {
-  const id = process.env.EBAY_CLIENT_ID?.trim();
-  const secret = process.env.EBAY_CLIENT_SECRET?.trim();
+  // Tolerate stray spaces or quotes pasted around the keys.
+  const clean = (v?: string) => v?.trim().replace(/^["'\u201c\u201d\u2018\u2019]+|["'\u201c\u201d\u2018\u2019]+$/g, "");
+  const id = clean(process.env.EBAY_CLIENT_ID);
+  const secret = clean(process.env.EBAY_CLIENT_SECRET);
   if (!id || !secret) throw new EbayNotConfigured("eBay search isn't set up yet. Add EBAY_CLIENT_ID and EBAY_CLIENT_SECRET.");
   if (token && token.expires > Date.now() + 60_000) return token.value;
   const res = await fetch(`${API}/identity/v1/oauth2/token`, {
