@@ -4,6 +4,7 @@ import { z } from "zod";
 import { MODEL } from "./claude";
 import { usageCost } from "./cost";
 import type { ShopListing } from "./ebay";
+import { checkListingPage } from "./pageCheck";
 import { listingUrlKey, SEARCH_SITES, siteForListingUrl, type SearchSiteId } from "./shop";
 
 // Listings from sites with no public search API (Depop, Poshmark, Mercari,
@@ -29,6 +30,7 @@ Steps:
    - "sold": the page says sold, sold out, no longer available, reserved, pending, or removed.
    - "unclear": the page didn't load properly, needed a login, or you can't tell.
    Report EVERY page you opened, whatever its status.
+4. In more_candidates, list other individual listing URLs from your search results that you did NOT open (up to 20). FlipSeak checks those itself.
 
 Rules:
 - Price = the current asking price shown on the opened page, in USD, number only. Not a "was" price.
@@ -36,7 +38,7 @@ Rules:
 - image_url = the main product photo URL if it appears in the page, else null. Never invent one.
 - Never report a URL you did not open. Never guess a price.
 - Finish with ONLY a JSON object, no other text:
-{"listings":[{"url":"...","title":"...","price":0,"shipping":null,"condition":null,"image_url":null,"location":null,"status":"for_sale"}]}`;
+{"listings":[{"url":"...","title":"...","price":0,"shipping":null,"condition":null,"image_url":null,"location":null,"status":"for_sale"}],"more_candidates":["..."]}`;
 
 const OutSchema = z.object({
   listings: z.array(
@@ -51,6 +53,7 @@ const OutSchema = z.object({
       status: z.enum(["for_sale", "sold", "unclear"]).catch("unclear"),
     }),
   ),
+  more_candidates: z.array(z.string()).optional().catch([]),
 });
 
 export interface OtherStats {
@@ -141,6 +144,44 @@ export function otherStats(raw: z.infer<typeof OutSchema>["listings"], opened: M
   return { opened: openedCount, for_sale: shown, sold, unclear: Math.max(0, openedCount - shown - sold) };
 }
 
+/** Every URL that appeared in web search results (so we only check real search hits). */
+export function searchResultUrls(blocks: Anthropic.ContentBlock[]): Set<string> {
+  const urls = new Set<string>();
+  for (const b of blocks) {
+    if (b.type !== "web_search_tool_result" || !Array.isArray(b.content)) continue;
+    for (const r of b.content) if (r.type === "web_search_result" && r.url) urls.add(listingUrlKey(r.url));
+  }
+  return urls;
+}
+
+/** Listings to double-check ourselves: opened-but-unclear ones and unopened search hits. */
+export function secondCheckCandidates(
+  parsed: z.infer<typeof OutSchema>,
+  opened: Map<string, string>,
+  searchHits: Set<string>,
+  sites: SearchSiteId[],
+  alreadyShown: Set<string>,
+  limit = 20,
+): { url: string; title: string | null }[] {
+  const out: { url: string; title: string | null }[] = [];
+  const seen = new Set(alreadyShown);
+  const consider = (url: string, title: string | null) => {
+    const key = listingUrlKey(url);
+    const site = siteForListingUrl(url);
+    if (!site || !sites.includes(site) || site === "marketplace" || seen.has(key)) return;
+    // Must be a real search hit or a page Claude opened; never a made-up link.
+    if (!searchHits.has(key) && !opened.has(key)) return;
+    seen.add(key);
+    out.push({ url, title });
+  };
+  for (const r of parsed.listings) {
+    if (r.status === "sold") seen.add(listingUrlKey(r.url));
+    else if (r.status === "unclear") consider(r.url, r.title);
+  }
+  for (const u of parsed.more_candidates ?? []) consider(u, null);
+  return out.slice(0, limit);
+}
+
 // Short cache so a repeat search (or a page refresh) doesn't pay again. Kept
 // short on purpose: listings sell.
 const CACHE_MS = 10 * 60 * 1000;
@@ -201,9 +242,54 @@ export async function searchOtherSites(opts: {
     .join("");
   const parsed = OutSchema.safeParse(extractJson(finalText));
   const opened = fetchedPages(blocks);
-  const raw = parsed.success ? parsed.data.listings : [];
+  const data = parsed.success ? parsed.data : { listings: [], more_candidates: [] };
+  const raw = data.listings;
   const listings = keepConfirmed(raw, opened, opts.sites, opts.maxPrice);
   const stats = otherStats(raw, opened, listings.length);
+
+  // Second check: pages Claude couldn't read, plus search hits it didn't open.
+  // FlipSeak reads the site's own "in stock / sold out" product data directly.
+  const candidates = secondCheckCandidates(data, opened, searchResultUrls(blocks), opts.sites, new Set(listings.map((l) => listingUrlKey(l.url))));
+  const checks = await Promise.all(candidates.map(async (c) => ({ c, facts: await checkListingPage(c.url) })));
+  const wasUnclear = new Set(raw.filter((r) => r.status === "unclear").map((r) => listingUrlKey(r.url)));
+  for (const { c, facts } of checks) {
+    const key = listingUrlKey(c.url);
+    const isNew = !wasUnclear.has(key);
+    if (isNew) stats.opened++;
+    if (!facts || facts.availability === "unknown") {
+      if (isNew) stats.unclear++;
+      continue;
+    }
+    if (facts.availability === "sold") {
+      stats.sold++;
+      if (!isNew) stats.unclear--;
+      continue;
+    }
+    if (facts.price === null || (opts.maxPrice && facts.price > opts.maxPrice)) {
+      if (isNew) stats.unclear++;
+      continue;
+    }
+    const site = siteForListingUrl(c.url)!;
+    listings.push({
+      id: `${site}:${key}`,
+      source: site,
+      title: (facts.title || c.title || "Listing").slice(0, 200),
+      price: Math.round(facts.price * 100) / 100,
+      shipping: null,
+      total: Math.round(facts.price * 100) / 100,
+      image: facts.image,
+      url: c.url,
+      condition: null,
+      format: "buy_it_now",
+      bids: null,
+      ends_at: null,
+      location: null,
+      seller_feedback_pct: null,
+      checked_at: new Date().toISOString(),
+    });
+    stats.for_sale++;
+    if (!isNew) stats.unclear--;
+  }
   cache.set(cacheKey, { at: Date.now(), listings, stats });
   return { listings, stats, cost_usd: cost, cached: false };
 }

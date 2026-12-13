@@ -249,3 +249,15 @@ What was built, and the decisions behind it, in order. Written for the FlipSeak 
 - Site label on the photo now reads "Poshmark · ✓ for sale 3m ago".
 
 **Checks:** 40/40 unit tests; end-to-end with mocks (unsure cards have no DEAL, losses labeled, stats line shown).
+
+## 2026-12-12 — Second check for listings the AI couldn't open
+
+**Why:** many other-site listings came back as "wouldn't load", so few results showed. Nico: "try to fix that".
+
+**What changed**
+- After the AI search, FlipSeak checks two more groups itself: listing pages the AI opened but couldn't read, and listing links from the search results it didn't get to (up to 20).
+- It opens each page once and reads the product data the site publishes for search engines (schema.org: name, price, photo, in stock / sold out). Only "in stock" with a USD price is shown. Sold or 404 pages are dropped and counted.
+- Rules: respects each site's robots.txt (and skips the page if robots.txt can't be read), never Facebook, no logins, one page per listing, 8-second timeout. Only links that actually appeared in search results are checked, never made-up ones.
+- No extra AI cost: the second check is a plain page read.
+
+**Checks:** 47/47 unit tests (new: product data parsing incl. @graph and sold out, robots.txt rules, candidate filtering). Live sites can't be reached from the test machine, so the first real search is the real test.

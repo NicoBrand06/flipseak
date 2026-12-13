@@ -77,3 +77,30 @@ describe("otherStats", () => {
     expect(stats).toEqual({ opened: 3, for_sale: 1, sold: 1, unclear: 1 });
   });
 });
+
+describe("secondCheckCandidates", () => {
+  it("rechecks unclear pages and unopened search hits, never sold, invented or FB links", async () => {
+    const { secondCheckCandidates } = await import("./otherSites");
+    const opened = fetchedPages([fetched("https://www.depop.com/products/unclear/"), fetched("https://www.depop.com/products/sold/")]);
+    const hits = new Set([listingUrlKey("https://www.mercari.com/us/item/m5/"), listingUrlKey("https://www.facebook.com/marketplace/item/1/")]);
+    const out = secondCheckCandidates(
+      {
+        listings: [
+          { url: "https://www.depop.com/products/unclear/", title: "A", status: "unclear" },
+          { url: "https://www.depop.com/products/sold/", title: "B", status: "sold" },
+        ],
+        more_candidates: [
+          "https://www.mercari.com/us/item/m5/",
+          "https://www.mercari.com/us/item/invented/",
+          "https://www.facebook.com/marketplace/item/1/",
+          "https://www.depop.com/products/sold/",
+        ],
+      },
+      opened,
+      hits,
+      ["depop", "mercari", "marketplace"],
+      new Set(),
+    );
+    expect(out.map((c) => c.url)).toEqual(["https://www.depop.com/products/unclear/", "https://www.mercari.com/us/item/m5/"]);
+  });
+});
