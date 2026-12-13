@@ -53,10 +53,19 @@ async function appToken(): Promise<string> {
   });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
+    let said = "";
+    try {
+      const e = JSON.parse(body) as { error?: string; error_description?: string };
+      said = [e.error, e.error_description].filter(Boolean).join(": ");
+    } catch {
+      said = body.slice(0, 120);
+    }
+    // Safe hints only: never the secret itself, just its shape.
+    const hint = `ID starts "${id.slice(0, 22)}", secret is ${secret.length} characters${secret.startsWith("PRD-") ? " starting PRD-" : ", not starting PRD-"}`;
     throw new Error(
       res.status === 401 || /invalid_client/.test(body)
-        ? "eBay rejected the keys. Check EBAY_CLIENT_ID / EBAY_CLIENT_SECRET are the Production keys and the keyset is enabled."
-        : `eBay sign-in failed (${res.status}).`,
+        ? `eBay rejected the keys (eBay said: ${said || res.status}; ${hint}). Check they're the Production App ID and Cert ID and that the keyset is enabled.`
+        : `eBay sign-in failed (${res.status}${said ? `: ${said}` : ""}).`,
     );
   }
   const d = (await res.json()) as { access_token: string; expires_in: number };
